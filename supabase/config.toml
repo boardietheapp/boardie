@@ -1,0 +1,7 @@
+project_id = "btokprmspwebfddztnho"
+
+[functions.pricing-estimates]
+verify_jwt = false
+
+[functions.paystack-webhook]
+verify_jwt = false

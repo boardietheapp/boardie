@@ -105,7 +105,24 @@
       } catch (error) {
         console.warn('Could not save the boardie profile locally:', error);
       }
-      window.location.href = 'studio.html';
+      let pendingCheckout = false;
+      let pendingPaymentReference = '';
+      try {
+        pendingCheckout = Boolean(sessionStorage.getItem('boardie_pending_checkout'));
+        pendingPaymentReference = sessionStorage.getItem('boardie_pending_payment_reference') || '';
+      } catch (error) {
+        console.warn('Could not check for a pending billing action:', error);
+      }
+      if (pendingPaymentReference) {
+        try {
+          sessionStorage.removeItem('boardie_pending_payment_reference');
+        } catch (error) {
+          console.warn('Could not clear the pending payment verification:', error);
+        }
+        window.location.href = `pricing.html?reference=${encodeURIComponent(pendingPaymentReference)}`;
+      } else {
+        window.location.href = pendingCheckout ? 'pricing.html?resumeCheckout=1' : 'studio.html';
+      }
     } catch (error) {
       showMessage(error?.message || 'Could not authenticate. Please try again.', true);
     } finally {

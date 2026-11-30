@@ -142,7 +142,7 @@
         height: auto !important;
         overflow: visible !important;
       }
-      header, aside, #projectsPopover, #colorPickerPopover, #guideLayer, #accountModal, #binModal, #shareModal, #exportPdfModal, #deleteConfirmModal, .resize-handle, .no-print {
+      header, aside, #projectsPopover, #colorPickerPopover, #guideLayer, #accountModal, #binModal, #shareModal, #exportPdfModal, #deleteConfirmModal, #cancelRenewalConfirmModal, .resize-handle, .no-print {
         display: none !important;
       }
       #canvasViewport {
@@ -854,35 +854,32 @@
           <div class="space-y-1">
             <label for="accEmailInput" class="block text-xs text-neutral-300">Email Address</label>
             <input id="accEmailInput" type="email" required class="w-full bg-[#0A0A0A] border border-[#262626] focus:border-[#9333EA] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-[#E5E5E5]" />
-            <p class="text-[11px] text-neutral-500">Signed-in email is managed by Supabase.</p>
           </div>
         </div>
 
         <div class="border-t border-[#262626] pt-4 space-y-3">
           <span class="text-xs font-bold uppercase tracking-wider text-[#34D399]">Billing & Payment Details</span>
-          <p class="text-[11px] text-neutral-500">Billing preferences are saved only in this browser. Payment processing is not connected yet.</p>
+          <p id="billingStatusText" class="text-[11px] text-neutral-400" role="status" aria-live="polite">Loading subscription details…</p>
           <div class="grid sm:grid-cols-2 gap-3">
             <div class="space-y-1">
-              <label for="billingMethodInput" class="block text-xs text-neutral-300">Payment Method</label>
-              <select id="billingMethodInput" class="w-full bg-[#0A0A0A] border border-[#262626] focus:border-[#9333EA] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-[#E5E5E5]">
-                <option value="Not connected">Not connected</option>
-                <option value="Card •••• 4242">Card •••• 4242</option>
-                <option value="M-Pesa / Mobile Money">M-Pesa / Mobile Money</option>
-                <option value="Bank Transfer / Invoice">Bank Transfer / Invoice</option>
-              </select>
+              <span class="block text-xs text-neutral-300">Payment Provider</span>
+              <p id="billingProviderValue" class="text-sm text-[#E5E5E5]">—</p>
             </div>
             <div class="space-y-1">
-              <label for="billingCycleInput" class="block text-xs text-neutral-300">Billing Cycle</label>
-              <select id="billingCycleInput" class="w-full bg-[#0A0A0A] border border-[#262626] focus:border-[#9333EA] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-[#E5E5E5]">
-                <option value="Monthly">Monthly</option>
-                <option value="Annual (Save 20%)">Annual (Save 20%)</option>
-              </select>
+              <span class="block text-xs text-neutral-300">Recurring Amount</span>
+              <p id="billingAmountValue" class="text-sm text-[#E5E5E5]">—</p>
+            </div>
+            <div class="space-y-1">
+              <span id="billingRenewalLabel" class="block text-xs text-neutral-300">Next Payment</span>
+              <p id="billingRenewalValue" class="text-sm text-[#E5E5E5]">—</p>
             </div>
           </div>
-          <div class="space-y-1">
-            <label for="billingAddressInput" class="block text-xs text-neutral-300">Billing Name / Company & Tax Note</label>
-            <input id="billingAddressInput" type="text" placeholder="Studio name, city, or invoice reference" class="w-full bg-[#0A0A0A] border border-[#262626] focus:border-[#9333EA] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-[#E5E5E5]" />
-          </div>
+          <button id="cancelSubscriptionButton" type="button" onclick="openCancelRenewalConfirmation()" class="hidden text-xs font-semibold text-red-300 hover:text-red-200 border border-red-900/70 hover:border-red-700 rounded-lg px-3 py-2 transition">
+            Cancel Renewal
+          </button>
+          <button id="reconcileSubscriptionButton" type="button" onclick="reconcileSubscription()" class="hidden text-xs font-semibold text-neutral-200 hover:text-white border border-neutral-700 hover:border-neutral-500 rounded-lg px-3 py-2 transition">
+            Refresh Subscription Details
+          </button>
         </div>
 
         <div class="flex items-center justify-between pt-2">
@@ -893,6 +890,26 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div id="cancelRenewalConfirmModal" class="hidden fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" role="alertdialog" aria-modal="true" aria-labelledby="cancelRenewalConfirmTitle" aria-describedby="cancelRenewalConfirmDescription">
+    <div class="w-full max-w-md bg-[#171717] border border-[#262626] rounded-2xl p-6 shadow-2xl space-y-4">
+      <div class="border-b border-[#262626] pb-3">
+        <span class="text-[10px] font-bold uppercase tracking-wider text-red-400">Subscription Renewal</span>
+        <h2 id="cancelRenewalConfirmTitle" class="font-heading text-2xl text-[#E5E5E5] mt-0.5">CANCEL RENEWAL?</h2>
+      </div>
+      <p id="cancelRenewalConfirmDescription" class="text-sm text-neutral-300 leading-relaxed">
+        Automatic renewal will stop. You will keep access through the current paid period.
+      </p>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button id="keepSubscriptionButton" type="button" onclick="closeCancelRenewalConfirmation()" class="text-xs bg-[#262626] hover:bg-[#333333] text-neutral-200 px-4 py-2 rounded-xl transition">
+          Keep Subscription
+        </button>
+        <button id="confirmCancelRenewalButton" type="button" onclick="cancelSubscription()" class="text-xs bg-red-600 hover:bg-red-500 text-white font-semibold px-4 py-2 rounded-xl transition">
+          Cancel Renewal
+        </button>
+      </div>
     </div>
   </div>
 
@@ -1200,10 +1217,7 @@
         name: currentAuthUser ? (authName || 'Creator') : (saved.name || 'Creator'),
         email: currentAuthUser?.email || saved.email || 'creator@boardie.studio',
         role: saved.role || currentAuthUser?.user_metadata?.role || 'creator',
-        plan: saved.plan || 'free',
-        billingMethod: saved.billingMethod || 'Not connected',
-        billingCycle: saved.billingCycle || 'Monthly',
-        billingAddress: saved.billingAddress || ''
+        plan: currentAuthUser ? (saved.plan || 'free') : 'free'
       };
     }
 
@@ -1236,11 +1250,14 @@
     async function loadActiveEntitlement() {
       if (!currentAuthUser) return;
       try {
+        const now = new Date().toISOString();
         const { data, error } = await sb
           .from('entitlements')
-          .select('tier_key, status')
+          .select('tier_key, status, expires_at')
           .eq('user_id', currentAuthUser.id)
           .eq('status', 'active')
+          .or(`expires_at.is.null,expires_at.gt.${now}`)
+          .order('granted_at', { ascending: false })
           .limit(1)
           .maybeSingle();
 
@@ -4948,6 +4965,130 @@
     }
 
     // Account, Billing & Plan Modal
+    async function loadBillingStatus() {
+      const status = document.getElementById('billingStatusText');
+      const provider = document.getElementById('billingProviderValue');
+      const amount = document.getElementById('billingAmountValue');
+      const renewalLabel = document.getElementById('billingRenewalLabel');
+      const renewal = document.getElementById('billingRenewalValue');
+      const cancelButton = document.getElementById('cancelSubscriptionButton');
+      const reconcileButton = document.getElementById('reconcileSubscriptionButton');
+      cancelButton.classList.add('hidden');
+      reconcileButton.classList.add('hidden');
+
+      if (!currentAuthUser) {
+        status.textContent = 'Sign in to view subscription and payment details.';
+        provider.textContent = '—';
+        amount.textContent = '—';
+        renewal.textContent = '—';
+        return;
+      }
+
+      status.textContent = 'Loading subscription details…';
+      try {
+        const { data, error } = await sb.functions.invoke('billing-status');
+        if (error) throw error;
+
+        const subscription = data?.subscription;
+        if (!subscription) {
+          status.textContent = 'No paid subscription is active on this account.';
+          provider.textContent = '—';
+          amount.textContent = '—';
+          renewalLabel.textContent = 'Next Payment';
+          renewal.textContent = '—';
+          return;
+        }
+
+        const interval = subscription.interval === 'annually' || subscription.interval === 'annual'
+          ? 'year'
+          : 'month';
+        const charge = new Intl.NumberFormat(undefined, {
+          style: 'currency',
+          currency: subscription.currency || 'KES'
+        }).format(Number(subscription.amountMinorUnits) / 100);
+        const nextPaymentAt = subscription.nextPaymentAt ? new Date(subscription.nextPaymentAt) : null;
+        const validDate = nextPaymentAt && Number.isFinite(nextPaymentAt.getTime());
+
+        provider.textContent = 'Paystack';
+        amount.textContent = `${charge} / ${interval}`;
+        renewalLabel.textContent = subscription.status === 'non-renewing' ? 'Access Until' : 'Next Payment';
+        renewal.textContent = validDate
+          ? nextPaymentAt.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
+          : 'Not scheduled';
+        status.textContent = `Subscription status: ${subscription.status.replaceAll('-', ' ')}.`;
+        cancelButton.classList.toggle('hidden', !subscription.canCancel);
+        reconcileButton.classList.toggle('hidden', subscription.status !== 'pending');
+      } catch (error) {
+        console.error('Could not load billing status:', error);
+        status.textContent = `Could not load subscription details: ${error?.message || 'Supabase returned an error.'}`;
+      }
+    }
+
+    async function reconcileSubscription() {
+      const button = document.getElementById('reconcileSubscriptionButton');
+      const notice = document.getElementById('accountSaveNotice');
+      button.disabled = true;
+      notice.className = 'text-xs text-neutral-300';
+      notice.textContent = 'Checking the existing Paystack subscription…';
+      try {
+        const { data, error } = await sb.functions.invoke('reconcile-subscription', { method: 'POST' });
+        if (error) throw error;
+        if (data?.reconciled !== true) throw new Error('Paystack subscription details were not confirmed.');
+        notice.className = 'text-xs text-[#34D399]';
+        notice.textContent = 'Subscription details refreshed. You can now manage renewal below.';
+        await loadBillingStatus();
+      } catch (error) {
+        console.error('Could not reconcile subscription:', error);
+        let message = error?.message || 'Supabase returned an error.';
+        if (error?.context instanceof Response) {
+          const responseBody = await error.context.clone().json().catch(() => null);
+          if (typeof responseBody?.error === 'string') message = responseBody.error;
+        }
+        notice.className = 'text-xs text-amber-400';
+        notice.textContent = `Could not refresh subscription details: ${message}`;
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    async function cancelSubscription() {
+      const button = document.getElementById('cancelSubscriptionButton');
+      const confirmButton = document.getElementById('confirmCancelRenewalButton');
+      const notice = document.getElementById('accountSaveNotice');
+
+      closeCancelRenewalConfirmation();
+      button.disabled = true;
+      confirmButton.disabled = true;
+      notice.className = 'text-xs text-neutral-300';
+      notice.textContent = 'Cancelling subscription renewal…';
+      try {
+        const { data, error } = await sb.functions.invoke('cancel-subscription');
+        if (error) throw error;
+        if (data?.status !== 'non-renewing') throw new Error('The subscription cancellation was not confirmed.');
+        notice.className = 'text-xs text-[#34D399]';
+        notice.textContent = 'Renewal cancelled. Your access remains active through the current paid period.';
+        await loadBillingStatus();
+      } catch (error) {
+        console.error('Could not cancel subscription:', error);
+        notice.className = 'text-xs text-amber-400';
+        notice.textContent = `Could not cancel renewal: ${error?.message || 'Supabase returned an error.'}`;
+      } finally {
+        button.disabled = false;
+        confirmButton.disabled = false;
+      }
+    }
+
+    function openCancelRenewalConfirmation() {
+      if (document.getElementById('cancelSubscriptionButton').disabled) return;
+      document.getElementById('cancelRenewalConfirmModal').classList.remove('hidden');
+      document.getElementById('keepSubscriptionButton').focus();
+    }
+
+    function closeCancelRenewalConfirmation() {
+      document.getElementById('cancelRenewalConfirmModal').classList.add('hidden');
+      document.getElementById('cancelSubscriptionButton').focus();
+    }
+
     function openAccountModal() {
       const user = getUserProfile();
       const planKey = PLAN_INFO[user.plan] ? user.plan : 'free';
@@ -4956,11 +5097,9 @@
       document.getElementById('accNameInput').value = user.name;
       document.getElementById('accEmailInput').value = user.email;
       document.getElementById('accEmailInput').readOnly = Boolean(currentAuthUser);
-      document.getElementById('billingMethodInput').value = user.billingMethod;
-      document.getElementById('billingCycleInput').value = user.billingCycle;
-      document.getElementById('billingAddressInput').value = user.billingAddress;
       document.getElementById('accountSaveNotice').textContent = '';
       document.getElementById('accountModal').classList.remove('hidden');
+      loadBillingStatus();
     }
 
     async function saveAccountSettings(event) {
@@ -4973,20 +5112,31 @@
       const updated = {
         ...current,
         name: nextName,
-        email: nextEmail,
-        billingMethod: document.getElementById('billingMethodInput').value,
-        billingCycle: document.getElementById('billingCycleInput').value,
-        billingAddress: document.getElementById('billingAddressInput').value.trim()
+        email: nextEmail
       };
 
       if (currentAuthUser) {
         try {
-          const { error } = await sb.from('profiles').upsert({
-            id: currentAuthUser.id,
-            full_name: nextName,
-            updated_at: new Date().toISOString()
-          }, { onConflict: 'id' });
-          if (error) throw error;
+          const updatedAt = new Date().toISOString();
+          const { data: savedProfile, error: updateError } = await sb
+            .from('profiles')
+            .update({
+              full_name: nextName,
+              updated_at: updatedAt
+            })
+            .eq('id', currentAuthUser.id)
+            .select('id')
+            .maybeSingle();
+          if (updateError) throw updateError;
+
+          if (!savedProfile) {
+            const { error: insertError } = await sb.from('profiles').insert({
+              id: currentAuthUser.id,
+              full_name: nextName,
+              updated_at: updatedAt
+            });
+            if (insertError) throw insertError;
+          }
         } catch (err) {
           console.error('Could not update profile in Supabase:', err);
           const localSaved = saveUserProfile(updated);
@@ -5004,7 +5154,7 @@
       const notice = document.getElementById('accountSaveNotice');
       notice.className = 'text-xs text-[#34D399]';
       notice.textContent = currentAuthUser
-        ? `Display name saved to Supabase.${localSaved ? ' Billing preferences are saved on this device only.' : ' Billing preferences could not be saved in this browser.'}`
+        ? `Display name saved to Supabase.${localSaved ? '' : ' This browser could not save the local profile cache.'}`
         : (localSaved ? 'Saved on this device only. Sign in to sync your profile name to Supabase.' : 'Could not save account preferences in this browser.');
     }
 
@@ -5022,6 +5172,10 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (!document.getElementById('cancelRenewalConfirmModal').classList.contains('hidden')) {
+          closeCancelRenewalConfirmation();
+          return;
+        }
         closeCanvasContextMenu();
         closeProjectsPopover();
         closeColorPickerPopover();

@@ -6,6 +6,7 @@
   <title>Pricing — boardie</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://js.paystack.co/v2/inline.js"></script>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body class="bg-[#0A0A0A] text-[#E5E5E5] antialiased selection:bg-[#9333EA] selection:text-white">
@@ -91,6 +92,25 @@
       </div>
     </div>
 
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#171717] border border-[#262626] rounded-2xl p-4">
+      <div>
+        <label for="pricingCurrency" class="block text-xs font-bold uppercase tracking-wider text-[#E5E5E5]">Display Currency</label>
+        <p class="text-[11px] text-neutral-500 mt-1">Currency is suggested using your IP location. You can change it at any time.</p>
+      </div>
+      <select id="pricingCurrency" class="bg-[#0A0A0A] border border-[#262626] focus:border-[#9333EA] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-[#E5E5E5]">
+        <option value="auto">Auto-detect</option>
+        <option value="USD">USD - US Dollar</option>
+      </select>
+    </div>
+    <p id="pricingCurrencyNote" class="text-[11px] text-neutral-500" role="status" aria-live="polite">
+      Local prices are estimates. Paystack charges in KES, and the KES renewal amount is locked when you subscribe.
+    </p>
+    <p id="pricingNotice" class="hidden text-xs text-amber-300" role="status" aria-live="polite"></p>
+    <div id="pricingPlanStatus" class="hidden text-xs text-neutral-300" role="status" aria-live="polite">
+      <p id="pricingPlanStatusText"></p>
+      <a id="manageSubscriptionLink" href="studio.html" class="hidden inline-block mt-2 text-[#A855F7] hover:text-[#C084FC] underline">Manage billing in Studio</a>
+    </div>
+
     <div class="grid md:grid-cols-3 gap-6 items-stretch">
 
       <!-- Free Beta -->
@@ -124,7 +144,7 @@
           </ul>
         </div>
 
-        <button onclick="selectPlan('free')" class="w-full py-3 rounded-xl text-xs font-semibold bg-[#0A0A0A] hover:bg-[#222222] border border-[#262626] text-[#E5E5E5] transition">
+        <button id="button-free" onclick="selectPlan('free')" class="w-full py-3 rounded-xl text-xs font-semibold bg-[#0A0A0A] hover:bg-[#222222] border border-[#262626] text-[#E5E5E5] transition">
           Start with Free Beta
         </button>
       </div>
@@ -160,7 +180,7 @@
           </ul>
         </div>
 
-        <button onclick="selectPlan('pro')" class="w-full py-3 rounded-xl text-xs font-semibold bg-[#10B981] hover:bg-[#34D399] text-[#0A0A0A] transition">
+        <button id="button-pro" onclick="selectPlan('pro')" class="w-full py-3 rounded-xl text-xs font-semibold bg-[#10B981] hover:bg-[#34D399] text-[#0A0A0A] transition">
           Choose Creator Pro
         </button>
       </div>
@@ -196,7 +216,7 @@
           </ul>
         </div>
 
-        <button onclick="selectPlan('team')" class="w-full py-3 rounded-xl text-xs font-semibold bg-[#0A0A0A] hover:bg-[#222222] border border-[#262626] text-[#E5E5E5] transition">
+        <button id="button-team" onclick="selectPlan('team')" class="w-full py-3 rounded-xl text-xs font-semibold bg-[#0A0A0A] hover:bg-[#222222] border border-[#262626] text-[#E5E5E5] transition">
           Choose Studio Team
         </button>
       </div>
@@ -374,22 +394,126 @@
     </div>
   </aside>
 
-  <script>
-    const USER_KEY = 'boardie_user';
-    let billingCycle = 'monthly';
+  <div id="checkoutBackdrop" onclick="closeCheckoutDrawer()" class="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm hidden opacity-0 transition-opacity duration-300"></div>
+  <aside id="checkoutDrawer" aria-hidden="true" class="fixed top-0 right-0 z-[60] h-full w-full max-w-md bg-[#171717] border-l border-[#262626] shadow-2xl transform translate-x-full transition-transform duration-300 ease-out flex flex-col justify-between p-6 sm:p-8 overflow-y-auto">
+    <div>
+      <div class="flex items-center justify-between pb-6 border-b border-[#262626]">
+        <div>
+          <p class="text-xs uppercase tracking-widest text-[#A855F7]">Secure subscription</p>
+          <h2 class="font-heading text-2xl text-[#E5E5E5] mt-1">YOUR PLAN</h2>
+        </div>
+        <button type="button" onclick="closeCheckoutDrawer()" aria-label="Close checkout" class="w-8 h-8 rounded-lg bg-[#0A0A0A] border border-[#262626] hover:border-neutral-500 text-neutral-400 hover:text-white flex items-center justify-center transition">
+          &times;
+        </button>
+      </div>
 
-    const RATES = {
-      monthly: {
-        note: 'Billed month-to-month. Switch to annual to save 20%.',
-        pro: { price: '$12', sub: 'Billed monthly ($12/mo)' },
-        team: { price: '$29', sub: 'Billed monthly ($29/mo)' }
-      },
-      annual: {
-        note: 'Billed once per year at a 20% discount.',
-        pro: { price: '$10', sub: 'Billed $120/year (save $24)' },
-        team: { price: '$23', sub: 'Billed $276/year (save $72)' }
-      }
+      <div class="mt-6 rounded-2xl bg-[#0A0A0A] border border-[#262626] p-5 space-y-3">
+        <div class="flex justify-between gap-4">
+          <span id="checkoutPlanName" class="font-semibold text-sm text-[#E5E5E5]">Plan</span>
+          <span id="checkoutCycle" class="text-sm text-neutral-400">Monthly</span>
+        </div>
+        <div class="border-t border-[#262626] pt-3">
+          <p class="text-xs text-neutral-500">Estimated total in your selected currency</p>
+          <p id="checkoutEstimate" class="text-lg font-semibold text-[#E5E5E5] mt-1">—</p>
+        </div>
+        <div class="border-t border-[#262626] pt-3">
+          <p class="text-xs text-neutral-500">Exact recurring charge in KES</p>
+          <p id="checkoutKesAmount" class="text-xl font-bold text-[#34D399] mt-1">Calculating…</p>
+        </div>
+      </div>
+
+      <p class="text-xs text-neutral-400 leading-relaxed mt-4">
+        Your KES amount is fixed for renewals on this subscription. Payment details are entered securely in Paystack’s checkout.
+      </p>
+      <p id="checkoutMessage" class="text-xs text-neutral-300 mt-4" role="status" aria-live="polite">Preparing secure checkout…</p>
+      <button id="checkoutVerifyButton" type="button" onclick="retryCheckoutVerification()" class="hidden mt-3 text-xs text-[#A855F7] hover:text-[#C084FC] underline">
+        Check payment status again
+      </button>
+      <a id="checkoutFallbackLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden mt-4 text-xs text-[#A855F7] hover:text-[#C084FC] underline">
+        Open Paystack checkout in a new tab instead
+      </a>
+    </div>
+
+    <div class="pt-6 border-t border-[#262626] space-y-3">
+      <button id="checkoutPayButton" type="button" onclick="launchPaystackCheckout()" disabled class="w-full bg-[#10B981] hover:bg-[#34D399] disabled:opacity-50 disabled:cursor-not-allowed text-[#0A0A0A] font-semibold py-3 rounded-xl text-sm transition">
+        Continue to secure payment
+      </button>
+      <button type="button" onclick="closeCheckoutDrawer()" class="w-full text-xs text-neutral-400 hover:text-white py-2 transition">
+        Not now
+      </button>
+    </div>
+  </aside>
+
+  <script>
+    let billingCycle = 'monthly';
+    let displayCurrency = 'USD';
+    let fxRates = { USD: 1 };
+    let fxUpdatedAt = '';
+    let detectedCountry = '';
+    let checkoutInProgress = false;
+    let activeCheckoutSession = null;
+    let paymentVerificationInProgress = false;
+    let currentPlanHasActiveSubscription = false;
+    const CURRENCY_STORAGE_KEY = 'boardie_pricing_currency';
+    const USD_PRICES = {
+      monthly: { pro: { perMonth: 12, billed: 12 }, team: { perMonth: 29, billed: 29 } },
+      annual: { pro: { perMonth: 10, billed: 120 }, team: { perMonth: 23, billed: 276 } }
     };
+
+    function isAvailableCurrency(currency) {
+      if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) return false;
+      if (!Number.isFinite(fxRates[currency]) || fxRates[currency] <= 0) return false;
+      try {
+        new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(0);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function getCurrencyName(currency) {
+      try {
+        return new Intl.DisplayNames([navigator.language], { type: 'currency' }).of(currency) || currency;
+      } catch {
+        return currency;
+      }
+    }
+
+    function populateCurrencyOptions() {
+      const selector = document.getElementById('pricingCurrency');
+      const previousSelection = selector.value;
+      const currencies = Object.keys(fxRates).filter(isAvailableCurrency).sort();
+      if (!currencies.includes('USD')) currencies.unshift('USD');
+
+      selector.replaceChildren(new Option('Auto-detect', 'auto'));
+      currencies.forEach((currency) => {
+        selector.add(new Option(`${currency} - ${getCurrencyName(currency)}`, currency));
+      });
+      selector.value = previousSelection === 'auto' || currencies.includes(previousSelection)
+        ? previousSelection
+        : 'USD';
+    }
+
+    function formatPrice(usdAmount) {
+      const amount = usdAmount * (fxRates[displayCurrency] || 1);
+      return new Intl.NumberFormat(undefined, {
+        style: 'currency',
+        currency: displayCurrency,
+        maximumFractionDigits: 2
+      }).format(amount);
+    }
+
+    function updateDisplayedPrices() {
+      const prices = USD_PRICES[billingCycle];
+      document.getElementById('price-pro').innerHTML = `${formatPrice(prices.pro.perMonth)} <span class="text-xs font-normal text-neutral-400">/ month</span>`;
+      document.getElementById('subprice-pro').textContent = billingCycle === 'annual'
+        ? `Billed annually: ${formatPrice(prices.pro.billed)} total (save ${formatPrice(USD_PRICES.monthly.pro.billed * 12 - prices.pro.billed)})`
+        : `Billed monthly: ${formatPrice(prices.pro.billed)}`;
+      document.getElementById('price-team').innerHTML = `${formatPrice(prices.team.perMonth)} <span class="text-xs font-normal text-neutral-400">/ month</span>`;
+      document.getElementById('subprice-team').textContent = billingCycle === 'annual'
+        ? `Billed annually: ${formatPrice(prices.team.billed)} total (save ${formatPrice(USD_PRICES.monthly.team.billed * 12 - prices.team.billed)})`
+        : `Billed monthly: ${formatPrice(prices.team.billed)}`;
+    }
 
     function setBillingCycle(cycle) {
       billingCycle = cycle === 'annual' ? 'annual' : 'monthly';
@@ -401,47 +525,484 @@
       monthlyBtn.className = billingCycle === 'monthly' ? activeClass : inactiveClass;
       annualBtn.className = billingCycle === 'annual' ? activeClass : inactiveClass;
 
-      const r = RATES[billingCycle];
-      document.getElementById('billingCycleNote').textContent = r.note;
-      document.getElementById('price-pro').innerHTML = `${r.pro.price} <span class="text-xs font-normal text-neutral-400">/ month</span>`;
-      document.getElementById('subprice-pro').textContent = r.pro.sub;
-      document.getElementById('price-team').innerHTML = `${r.team.price} <span class="text-xs font-normal text-neutral-400">/ month</span>`;
-      document.getElementById('subprice-team').textContent = r.team.sub;
+      document.getElementById('billingCycleNote').textContent = billingCycle === 'monthly'
+        ? 'Billed month-to-month. Switch to annual to save 20%.'
+        : 'Billed once per year at a 20% discount.';
+      updateDisplayedPrices();
     }
 
-    function highlightCurrentPlan() {
-      const user = JSON.parse(localStorage.getItem(USER_KEY) || 'null') || {};
-      const activePlan = user.plan || 'free';
-      ['free', 'pro', 'team'].forEach(key => {
-        const badge = document.getElementById(`badge-${key}`);
-        if (!badge) return;
-        if (key === activePlan) {
-          badge.textContent = 'Current Plan';
-          badge.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-[#34D399]/20 border border-[#34D399]/40 text-[#34D399] font-semibold';
-        }
-      });
+    function showPricingNotice(message, isError = false) {
+      const notice = document.getElementById('pricingNotice');
+      notice.textContent = message;
+      notice.classList.toggle('hidden', !message);
+      notice.classList.toggle('text-amber-300', !isError);
+      notice.classList.toggle('text-emerald-300', isError);
+    }
 
-      if (user.billingCycle && user.billingCycle.toLowerCase().includes('annual')) {
-        setBillingCycle('annual');
-      } else {
-        setBillingCycle('monthly');
+    async function detectCurrency() {
+      try {
+        try {
+          const cached = JSON.parse(sessionStorage.getItem('boardie_geo_currency') || 'null');
+          if (cached?.currency && isAvailableCurrency(cached.currency)) return cached;
+        } catch (error) {
+          console.warn('Could not read the cached pricing location:', error);
+        }
+
+        const response = await fetch('https://ipapi.co/json/', {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(4000)
+        });
+        if (!response.ok) throw new Error(`Location lookup failed (${response.status})`);
+        const location = await response.json();
+        const result = {
+          currency: isAvailableCurrency(location.currency) ? location.currency : 'USD',
+          country: typeof location.country_name === 'string' ? location.country_name : ''
+        };
+        try {
+          sessionStorage.setItem('boardie_geo_currency', JSON.stringify(result));
+        } catch (error) {
+          console.warn('Could not cache the pricing location:', error);
+        }
+        return result;
+      } catch (error) {
+        console.warn('Could not detect pricing currency:', error);
+        return { currency: 'USD', country: '' };
       }
     }
 
-    function selectPlan(planKey) {
-      const existing = JSON.parse(localStorage.getItem(USER_KEY) || 'null') || {};
-      const cycleLabel = billingCycle === 'annual' ? 'Annual (Save 20%)' : 'Monthly';
-      const updated = {
-        name: existing.name || 'Creator',
-        email: existing.email || 'creator@boardie.studio',
-        role: existing.role || 'Creator',
-        plan: planKey,
-        billingMethod: existing.billingMethod || 'Card •••• 4242',
-        billingCycle: cycleLabel,
-        billingAddress: existing.billingAddress || ''
-      };
-      localStorage.setItem(USER_KEY, JSON.stringify(updated));
-      window.location.href = 'studio.html';
+    async function setDisplayCurrency(currency, country = '') {
+      displayCurrency = isAvailableCurrency(currency) ? currency : 'USD';
+      detectedCountry = country;
+      const updatedDate = fxUpdatedAt ? new Date(fxUpdatedAt) : null;
+      const updatedNote = updatedDate && Number.isFinite(updatedDate.getTime())
+        ? ` FX reference updated ${updatedDate.toLocaleDateString()}.`
+        : '';
+      document.getElementById('pricingCurrencyNote').textContent = `Approximate prices in ${displayCurrency}${detectedCountry ? ` for ${detectedCountry}` : ''}.${updatedNote} Paystack charges in KES; your bank may apply its own exchange rate. The KES renewal amount is locked when you subscribe.`;
+      updateDisplayedPrices();
+    }
+
+    async function loadExchangeRates() {
+      const client = window.boardieSupabase;
+      if (!client) {
+        await useUsdFallback();
+        showPricingNotice('Currency estimates are temporarily unavailable. Prices are shown in USD.', false);
+        return;
+      }
+      let data;
+      let error;
+      try {
+        ({ data, error } = await client.functions.invoke('pricing-estimates'));
+      } catch (requestError) {
+        console.warn('Could not load currency estimates:', requestError);
+        await useUsdFallback();
+        showPricingNotice('Currency estimates are temporarily unavailable. Prices are shown in USD.', false);
+        return;
+      }
+      if (error) {
+        console.warn('Could not load currency estimates:', error);
+        await useUsdFallback();
+        showPricingNotice('Currency estimates are temporarily unavailable. Prices are shown in USD.', false);
+        return;
+      }
+      if (!data || !data.rates || typeof data.rates !== 'object') {
+        await useUsdFallback();
+        showPricingNotice('Currency estimates are temporarily unavailable. Prices are shown in USD.', false);
+        return;
+      }
+      fxRates = { USD: 1, ...data.rates };
+      fxUpdatedAt = data.updatedAt || '';
+      if (fxRates[displayCurrency] === undefined) {
+        const unavailableCurrency = displayCurrency;
+        await useUsdFallback();
+        showPricingNotice(`Rates for ${unavailableCurrency} are unavailable; prices are shown in USD.`, false);
+        return;
+      }
+      updateDisplayedPrices();
+    }
+
+    async function useUsdFallback() {
+      fxRates = { USD: 1 };
+      fxUpdatedAt = '';
+      const selector = document.getElementById('pricingCurrency');
+      selector.value = 'USD';
+      await setDisplayCurrency('USD');
+    }
+
+    async function initializeCurrency() {
+      const selector = document.getElementById('pricingCurrency');
+      let savedCurrency = '';
+      try {
+        savedCurrency = localStorage.getItem(CURRENCY_STORAGE_KEY) || '';
+      } catch (error) {
+        console.warn('Could not read the saved pricing currency:', error);
+      }
+
+      if (isAvailableCurrency(savedCurrency)) {
+        selector.value = savedCurrency;
+        await setDisplayCurrency(savedCurrency);
+      } else {
+        selector.value = 'auto';
+        const location = await detectCurrency();
+        detectedCountry = location.country;
+        await setDisplayCurrency(location.currency, location.country);
+      }
+
+      selector.addEventListener('change', async () => {
+        if (selector.value === 'auto') {
+          try {
+            localStorage.removeItem(CURRENCY_STORAGE_KEY);
+          } catch (error) {
+            console.warn('Could not clear the saved pricing currency:', error);
+          }
+          const location = await detectCurrency();
+          await setDisplayCurrency(location.currency, location.country);
+          return;
+        }
+
+        if (fxRates[selector.value] === undefined) {
+          const unavailableCurrency = selector.value;
+          await useUsdFallback();
+          showPricingNotice(`Rates for ${unavailableCurrency} are unavailable; prices are shown in USD.`, false);
+          return;
+        }
+
+        try {
+          localStorage.setItem(CURRENCY_STORAGE_KEY, selector.value);
+        } catch (error) {
+          console.warn('Could not save the selected pricing currency:', error);
+        }
+        await setDisplayCurrency(selector.value);
+      });
+    }
+
+    async function highlightCurrentPlan() {
+      const client = window.boardieSupabase;
+      if (!client) return;
+      try {
+        const { data: sessionData, error: sessionError } = await client.auth.getSession();
+        if (sessionError) throw sessionError;
+        if (!sessionData?.session) return;
+
+        const { data, error } = await client.functions.invoke('billing-status');
+        if (error) throw error;
+        const activePlan = data?.tier || 'free';
+        const subscription = data?.subscription;
+        const subscriptionIsCurrent = subscription
+          && ['active', 'past_due', 'pending', 'non-renewing'].includes(subscription.status)
+          && (!subscription.expiresAt || Date.parse(subscription.expiresAt) > Date.now());
+        currentPlanHasActiveSubscription = Boolean(
+          subscriptionIsCurrent && ['pro', 'team'].includes(activePlan)
+        );
+
+        const badgeLabels = { free: 'Starter', pro: 'Creator Pro', team: 'Studio Team' };
+        ['free', 'pro', 'team'].forEach(key => {
+          const badge = document.getElementById(`badge-${key}`);
+          if (!badge) return;
+          badge.textContent = key === activePlan ? 'Current Plan' : badgeLabels[key];
+          if (key === activePlan) {
+            badge.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-[#34D399]/20 border border-[#34D399]/40 text-[#34D399] font-semibold';
+          } else {
+            badge.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-[#0A0A0A] border border-[#262626] text-neutral-400';
+          }
+        });
+
+        const planButtons = {
+          free: {
+            element: document.getElementById('button-free'),
+            defaultLabel: 'Start with Free Beta',
+            defaultClass: 'w-full py-3 rounded-xl text-xs font-semibold bg-[#0A0A0A] hover:bg-[#222222] border border-[#262626] text-[#E5E5E5] transition'
+          },
+          pro: {
+            element: document.getElementById('button-pro'),
+            defaultLabel: 'Choose Creator Pro',
+            defaultClass: 'w-full py-3 rounded-xl text-xs font-semibold bg-[#10B981] hover:bg-[#34D399] text-[#0A0A0A] transition'
+          },
+          team: {
+            element: document.getElementById('button-team'),
+            defaultLabel: 'Choose Studio Team',
+            defaultClass: 'w-full py-3 rounded-xl text-xs font-semibold bg-[#0A0A0A] hover:bg-[#222222] border border-[#262626] text-[#E5E5E5] transition'
+          }
+        };
+        Object.entries(planButtons).forEach(([key, config]) => {
+          const isCurrentPlan = key === activePlan;
+          const disabledBySubscription = currentPlanHasActiveSubscription && key !== activePlan;
+          const button = config.element;
+          button.disabled = isCurrentPlan || currentPlanHasActiveSubscription;
+          button.textContent = isCurrentPlan
+            ? 'Current Plan'
+            : disabledBySubscription
+              ? key === 'free' ? 'Included in Current Plan' : 'Subscription Active'
+              : config.defaultLabel;
+          button.className = `${config.defaultClass}${button.disabled ? ' opacity-60 cursor-not-allowed' : ''}`;
+        });
+
+        const planStatus = document.getElementById('pricingPlanStatus');
+        const planStatusText = document.getElementById('pricingPlanStatusText');
+        const manageLink = document.getElementById('manageSubscriptionLink');
+        planStatus.classList.toggle('hidden', !currentPlanHasActiveSubscription);
+        manageLink.classList.toggle('hidden', !currentPlanHasActiveSubscription);
+        if (currentPlanHasActiveSubscription) {
+          const planName = activePlan === 'team' ? 'Studio Team' : 'Creator Pro';
+          const endDate = subscription.status === 'non-renewing' && subscription.expiresAt
+            ? new Date(subscription.expiresAt).toLocaleDateString()
+            : '';
+          planStatusText.textContent = endDate
+            ? `${planName} remains active through ${endDate}. Manage your billing in Studio.`
+            : `You already have an active ${planName} subscription. Manage your billing in Studio.`;
+        }
+
+        if (subscription?.interval === 'annual' || subscription?.interval === 'annually') {
+          setBillingCycle('annual');
+        }
+      } catch (error) {
+        console.warn('Could not load current billing plan:', error);
+        return;
+      }
+    }
+
+    async function selectPlan(planKey) {
+      if (planKey === 'free') {
+        window.location.href = 'studio.html';
+        return;
+      }
+      if (currentPlanHasActiveSubscription) {
+        showPricingNotice('You already have an active subscription. Manage it in Studio before choosing another plan.');
+        return;
+      }
+      if (checkoutInProgress) return;
+
+      const client = window.boardieSupabase;
+      if (!client) {
+        showPricingNotice('Checkout is temporarily unavailable. Please try again later.');
+        return;
+      }
+      let sessionData;
+      let sessionError;
+      try {
+        ({ data: sessionData, error: sessionError } = await client.auth.getSession());
+      } catch (error) {
+        showPricingNotice(error?.message || 'Could not check your sign-in status.');
+        return;
+      }
+      if (sessionError) {
+        showPricingNotice(sessionError.message);
+        return;
+      }
+      if (!sessionData?.session) {
+        try {
+          sessionStorage.setItem('boardie_pending_checkout', JSON.stringify({ planKey, billingCycle, displayCurrency }));
+        } catch (error) {
+          console.warn('Could not save the pending checkout:', error);
+        }
+        showPricingNotice('Sign in to continue to secure Paystack checkout.');
+        openAuthDrawer('login');
+        return;
+      }
+
+      activeCheckoutSession = null;
+      document.getElementById('checkoutPlanName').textContent = planKey === 'pro' ? 'Creator Pro' : 'Studio Team';
+      document.getElementById('checkoutCycle').textContent = billingCycle === 'annual' ? 'Annual' : 'Monthly';
+      document.getElementById('checkoutEstimate').textContent = formatPrice(USD_PRICES[billingCycle][planKey].billed);
+      document.getElementById('checkoutKesAmount').textContent = 'Calculating…';
+      document.getElementById('checkoutMessage').textContent = 'Preparing secure checkout…';
+      document.getElementById('checkoutPayButton').disabled = true;
+      document.getElementById('checkoutPayButton').textContent = 'Preparing checkout…';
+      document.getElementById('checkoutVerifyButton').classList.add('hidden');
+      document.getElementById('checkoutFallbackLink').classList.add('hidden');
+      openCheckoutDrawer();
+      checkoutInProgress = true;
+      try {
+        const { data, error } = await client.functions.invoke('start-checkout', {
+          body: {
+            productId: `${planKey}_${billingCycle}`,
+            displayCurrency
+          }
+        });
+        if (error) throw error;
+        if (
+          typeof data?.authorizationUrl !== 'string' ||
+          typeof data?.accessCode !== 'string' ||
+          typeof data?.reference !== 'string' ||
+          data.currency !== 'KES' ||
+          !Number.isFinite(data.amountMinorUnits)
+        ) {
+          throw new Error('Checkout returned an invalid payment session.');
+        }
+        activeCheckoutSession = data;
+        const charge = new Intl.NumberFormat(undefined, {
+          style: 'currency',
+          currency: 'KES'
+        }).format(data.amountMinorUnits / 100);
+        document.getElementById('checkoutKesAmount').textContent = `${charge} / ${billingCycle === 'annual' ? 'year' : 'month'}`;
+        document.getElementById('checkoutMessage').textContent = 'Review the exact KES renewal amount, then continue to Paystack.';
+        document.getElementById('checkoutPayButton').disabled = false;
+        document.getElementById('checkoutPayButton').textContent = 'Continue to secure payment';
+        const fallbackLink = document.getElementById('checkoutFallbackLink');
+        fallbackLink.href = data.authorizationUrl;
+      } catch (error) {
+        console.error('Could not start Paystack checkout:', error);
+        document.getElementById('checkoutKesAmount').textContent = 'Unavailable';
+        document.getElementById('checkoutMessage').textContent = error?.message || 'Could not prepare checkout. Please try again.';
+        document.getElementById('checkoutPayButton').textContent = 'Checkout unavailable';
+        showPricingNotice(error?.message || 'Could not start checkout. Please try again.');
+      } finally {
+        checkoutInProgress = false;
+      }
+    }
+
+    function openCheckoutDrawer() {
+      const backdrop = document.getElementById('checkoutBackdrop');
+      const drawer = document.getElementById('checkoutDrawer');
+      backdrop.classList.remove('hidden');
+      void backdrop.offsetWidth;
+      backdrop.classList.remove('opacity-0');
+      drawer.classList.remove('translate-x-full');
+      drawer.setAttribute('aria-hidden', 'false');
+    }
+
+    function closeCheckoutDrawer() {
+      const backdrop = document.getElementById('checkoutBackdrop');
+      const drawer = document.getElementById('checkoutDrawer');
+      backdrop.classList.add('opacity-0');
+      drawer.classList.add('translate-x-full');
+      drawer.setAttribute('aria-hidden', 'true');
+      setTimeout(() => backdrop.classList.add('hidden'), 300);
+    }
+
+    function launchPaystackCheckout() {
+      if (!activeCheckoutSession || !window.PaystackPop) {
+        document.getElementById('checkoutMessage').textContent = 'Inline checkout is unavailable. Use the secure checkout link below or try another browser.';
+        document.getElementById('checkoutFallbackLink').classList.remove('hidden');
+        return;
+      }
+
+      const button = document.getElementById('checkoutPayButton');
+      button.disabled = true;
+      document.getElementById('checkoutMessage').textContent = 'Opening secure Paystack checkout…';
+      try {
+        const paystack = new window.PaystackPop();
+        paystack.resumeTransaction(activeCheckoutSession.accessCode, {
+          onSuccess: () => verifyCheckoutPayment(activeCheckoutSession.reference),
+          onCancel: () => {
+            document.getElementById('checkoutMessage').textContent = 'Checkout closed. No payment was confirmed.';
+            button.disabled = false;
+          },
+          onError: (error) => {
+            console.error('Paystack Inline checkout error:', error);
+            document.getElementById('checkoutMessage').textContent = error?.message || 'Paystack checkout could not be opened.';
+            document.getElementById('checkoutFallbackLink').classList.remove('hidden');
+            button.disabled = false;
+          }
+        });
+      } catch (error) {
+        console.error('Could not open Paystack Inline checkout:', error);
+        document.getElementById('checkoutMessage').textContent = error?.message || 'Paystack checkout could not be opened.';
+        document.getElementById('checkoutFallbackLink').classList.remove('hidden');
+        button.disabled = false;
+      }
+    }
+
+    async function verifyCheckoutPayment(reference) {
+      if (paymentVerificationInProgress) return;
+      const client = window.boardieSupabase;
+      if (!client) {
+        document.getElementById('checkoutMessage').textContent = 'Payment submitted; payment verification is unavailable. Please contact support.';
+        showPricingNotice('Payment submitted, but verification is unavailable. Please contact support.');
+        return;
+      }
+
+      paymentVerificationInProgress = true;
+      const button = document.getElementById('checkoutPayButton');
+      const retryButton = document.getElementById('checkoutVerifyButton');
+      retryButton.disabled = true;
+      document.getElementById('checkoutMessage').textContent = 'Payment submitted. Confirming your subscription…';
+      showPricingNotice('Verifying your Paystack payment…');
+      try {
+        const { data, error } = await client.functions.invoke('verify-payment', { body: { reference } });
+        if (error) throw error;
+        if (data?.status !== 'success') throw new Error('The payment has not been confirmed yet.');
+
+        showPricingNotice('Payment verified. Your subscription is active.', true);
+        document.getElementById('checkoutMessage').textContent = 'Payment verified. Your subscription is active.';
+        button.textContent = 'Payment confirmed';
+        retryButton.classList.add('hidden');
+        await highlightCurrentPlan();
+      } catch (error) {
+        console.error('Could not verify Paystack payment:', error);
+        const verificationMessage = `Payment may have completed, but verification is not confirmed: ${error?.message || 'Please try checking again.'} Do not retry the payment.`;
+        document.getElementById('checkoutMessage').textContent = verificationMessage;
+        showPricingNotice(verificationMessage);
+        if (activeCheckoutSession?.reference === reference) retryButton.classList.remove('hidden');
+      } finally {
+        paymentVerificationInProgress = false;
+        retryButton.disabled = false;
+      }
+    }
+
+    function retryCheckoutVerification() {
+      if (activeCheckoutSession?.reference) {
+        verifyCheckoutPayment(activeCheckoutSession.reference);
+      }
+    }
+
+    async function handlePaymentReturn() {
+      const params = new URLSearchParams(window.location.search);
+      const reference = params.get('reference') || params.get('trxref');
+      if (!reference) return;
+
+      const client = window.boardieSupabase;
+      if (!client) {
+        showPricingNotice('Payment was returned, but verification is unavailable. Please sign in and contact support.');
+        return;
+      }
+      let sessionData;
+      let sessionError;
+      try {
+        ({ data: sessionData, error: sessionError } = await client.auth.getSession());
+      } catch (error) {
+        showPricingNotice(error?.message || 'Could not check your sign-in status.');
+        return;
+      }
+      if (sessionError) {
+        showPricingNotice(sessionError.message);
+        return;
+      }
+      if (!sessionData?.session) {
+        try {
+          sessionStorage.setItem('boardie_pending_payment_reference', reference);
+        } catch (error) {
+          console.warn('Could not save the pending payment verification:', error);
+        }
+        showPricingNotice('Sign in to verify the payment and update your plan.');
+        openAuthDrawer('login');
+        return;
+      }
+      showPricingNotice('Verifying your Paystack payment…');
+      await verifyCheckoutPayment(reference);
+      if (document.getElementById('checkoutMessage').textContent !== 'Payment verified. Your subscription is active.') return;
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
+    async function initializePricing() {
+      await loadExchangeRates();
+      populateCurrencyOptions();
+      await initializeCurrency();
+      await highlightCurrentPlan();
+      await handlePaymentReturn();
+
+      if (new URLSearchParams(window.location.search).get('resumeCheckout') === '1') {
+        try {
+          const pending = JSON.parse(sessionStorage.getItem('boardie_pending_checkout') || 'null');
+          sessionStorage.removeItem('boardie_pending_checkout');
+          if (pending && ['pro', 'team'].includes(pending.planKey) && ['monthly', 'annual'].includes(pending.billingCycle)) {
+            setBillingCycle(pending.billingCycle);
+            await setDisplayCurrency(pending.displayCurrency);
+            await selectPlan(pending.planKey);
+          }
+        } catch (error) {
+          console.warn('Could not resume the pending checkout:', error);
+        }
+      }
     }
 
     const backdrop = document.getElementById('authBackdrop');
@@ -499,10 +1060,13 @@
     }
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeAuthDrawer();
+      if (e.key === 'Escape') {
+        closeAuthDrawer();
+        closeCheckoutDrawer();
+      }
     });
 
-    highlightCurrentPlan();
+    window.addEventListener('load', initializePricing);
   </script>
   <script src="assets/supabase-auth.js"></script>
   <script src="assets/supabase-newsletter.js"></script>
