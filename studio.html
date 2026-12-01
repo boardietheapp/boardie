@@ -586,7 +586,7 @@
             title="Click to edit board note"
             class="text-xs text-neutral-500 mt-0.5 outline-none focus:text-neutral-300 rounded px-1 -mx-1 empty:before:content-[attr(data-placeholder)] empty:before:text-neutral-600"
           ></p>
-          <p id="studioNoticeBanner" class="text-[11px] text-amber-300 mt-1 min-h-[14px]"></p>
+          <p id="studioNoticeBanner" class="text-[11px] text-amber-300 mt-1 min-h-[14px]" role="status" aria-live="polite"></p>
         </div>
       </div>
 
@@ -940,7 +940,7 @@
     const pendingAttachmentDeletes = new Set();
 
     // Color picker state
-    let activeSwatchCardId = null;
+    let activePickerTarget = null;
     let cpModeIndex = 0; // 0: RGB, 1: HSL, 2: HEX
     let cpHue = 152;
     let cpSat = 78;
@@ -1299,21 +1299,20 @@
 
     async function loadBoardsFromSupabase() {
       if (!currentAuthUser || isReadOnlyMode) return false;
+      const userId = currentAuthUser.id;
       try {
         const { data, error } = await sb
           .from('boards')
           .select('id, user_id, parent_id, title, description, payload, updated_at')
-          .eq('user_id', currentAuthUser.id)
+          .eq('user_id', userId)
           .order('updated_at', { ascending: true });
 
+        if (currentAuthUser?.id !== userId) return false;
         if (error) throw error;
         if (!data || data.length === 0) {
-          if (!Object.keys(studioState.boards || {}).length) {
-            studioState = getDefaultState();
-          }
           resetStudioHistory();
           try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(studioState));
+            localStorage.setItem(getStudioStorageKey(), JSON.stringify(studioState));
           } catch (err) {
             console.warn('Could not cache local boards before the first cloud sync:', err);
           }
@@ -1344,11 +1343,12 @@
         const migrationResults = await Promise.all(
           Object.values(boardsMap).map(board => migrateLegacyAttachments(board))
         );
+        if (currentAuthUser?.id !== userId) return false;
         if (migrationResults.some(result => result.failed)) {
           setStudioNotice('Some existing attachments could not be moved to Storage. They remain in the board data.');
         }
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(studioState));
+          localStorage.setItem(getStudioStorageKey(), JSON.stringify(studioState));
         } catch (err) {
           console.warn('Could not cache loaded boards locally:', err);
         }
@@ -1413,7 +1413,7 @@
       }
       if (attachmentsMigrated) {
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(studioState));
+          localStorage.setItem(getStudioStorageKey(), JSON.stringify(studioState));
         } catch (err) {
           console.warn('Could not cache migrated attachments locally:', err);
         }
@@ -1441,7 +1441,7 @@
         await loadActiveEntitlement();
         if (currentAuthUser?.id !== userId) return;
         const loaded = await loadBoardsFromSupabase();
-        if (loaded) renderStudio();
+        if (currentAuthUser?.id === userId && loaded) renderStudio();
       } catch (err) {
         console.error('Could not load Supabase account data:', err);
         setStudioNotice(`Could not load your cloud data: ${err?.message || 'Supabase returned an error.'}`);
@@ -1461,6 +1461,14 @@
 
       updateAuthBadgeUI();
 
+      if (!isReadOnlyMode) {
+        studioState = loadLocalStudioState(currentAuthUser?.id);
+        resetStudioHistory();
+        renderStudio();
+      } else {
+        renderStudio();
+      }
+
       if (currentAuthUser && !isReadOnlyMode) {
         await hydrateStudioUser(currentAuthUser.id);
       }
@@ -1469,6 +1477,12 @@
         const nextUser = session?.user || null;
         const changed = nextUser?.id !== currentAuthUser?.id;
         currentAuthUser = nextUser;
+        if (changed && !isReadOnlyMode) {
+          clearTimeout(supabaseSyncTimer);
+          studioState = loadLocalStudioState(currentAuthUser?.id);
+          resetStudioHistory();
+          renderStudio();
+        }
         if (changed && !nextUser) {
           try {
             const saved = JSON.parse(localStorage.getItem(USER_KEY) || 'null');
@@ -1637,25 +1651,42 @@
       cpVal = hsv.v;
     }
 
-    function applyColorToActiveSwatch(newHex, rerenderCards = true) {
+    function applyColorToActiveTarget(newHex, rerenderCards = true) {
       const normalized = normalizeHex(newHex);
       syncPickerStateFromHex(normalized);
 
-      if (activeSwatchCardId) {
+      if (activePickerTarget) {
         const board = studioState.boards[studioState.activeBoardId];
-        const card = board?.cards.find(c => c.id === activeSwatchCardId && c.type === 'swatches');
-        if (card) {
-          card.color = normalized;
-          saveState();
-          if (rerenderCards) {
-            renderStudio({ preservePicker: true });
-          } else {
-            const cardEl = document.querySelector(`.canvas-item[data-id="${card.id}"]`);
-            if (cardEl) {
-              const tile = cardEl.querySelector('.swatch-single-tile');
-              const hexLabel = cardEl.querySelector('.swatch-single-hex');
-              if (tile) tile.style.backgroundColor = normalized;
-              if (hexLabel) hexLabel.textContent = normalized;
+        if (activePickerTarget.kind === 'swatch') {
+          const card = board?.cards.find(c => c.id === activePickerTarget.id && c.type === 'swatches');
+          if (card) {
+            card.color = normalized;
+            saveState();
+            if (rerenderCards) {
+              renderStudio({ preservePicker: true });
+            } else {
+              const cardEl = document.querySelector(`.canvas-item[data-id="${card.id}"]`);
+              if (cardEl) {
+                const tile = cardEl.querySelector('.swatch-single-tile');
+                const hexLabel = cardEl.querySelector('.swatch-single-hex');
+                if (tile) tile.style.backgroundColor = normalized;
+                if (hexLabel) hexLabel.textContent = normalized;
+              }
+            }
+          }
+        } else if (activePickerTarget.kind === 'canvas') {
+          const item = getCanvasContextModel(activePickerTarget.target);
+          if (item) {
+            item.boardColor = normalized;
+            saveState();
+            if (rerenderCards) {
+              renderStudio({ preservePicker: true });
+            } else {
+              const element = getCanvasItemElement(activePickerTarget.target);
+              if (element) {
+                element.style.outline = `2px solid ${normalized}`;
+                element.style.outlineOffset = '-2px';
+              }
             }
           }
         }
@@ -1770,7 +1801,7 @@
           ...currentRgb,
           [field]: clamp(parseInt(cleaned, 10), 0, 255)
         };
-        applyColorToActiveSwatch(rgbToHex(nextRgb.r, nextRgb.g, nextRgb.b), false);
+        applyColorToActiveTarget(rgbToHex(nextRgb.r, nextRgb.g, nextRgb.b), false);
       } else if (field === 'h' || field === 's' || field === 'l') {
         const cleaned = rawValue.replace(/[^0-9]/g, '');
         if (cleaned === '') return;
@@ -1780,12 +1811,12 @@
           [field]: clamp(parseInt(cleaned, 10), 0, maxVal)
         };
         const rgb = hslToRgb(nextHsl.h, nextHsl.s, nextHsl.l);
-        applyColorToActiveSwatch(rgbToHex(rgb.r, rgb.g, rgb.b), false);
+        applyColorToActiveTarget(rgbToHex(rgb.r, rgb.g, rgb.b), false);
       } else if (field === 'hex') {
         const candidate = rawValue.trim();
         const withHash = candidate.startsWith('#') ? candidate : `#${candidate}`;
         if (/^#[0-9a-fA-F]{6}$/.test(withHash)) {
-          applyColorToActiveSwatch(withHash.toUpperCase(), false);
+          applyColorToActiveTarget(withHash.toUpperCase(), false);
         }
       }
     }
@@ -1807,7 +1838,7 @@
         const result = await eyeDropper.open();
         if (result?.sRGBHex) {
           notice.textContent = `Sampled ${result.sRGBHex.toUpperCase()}`;
-          applyColorToActiveSwatch(result.sRGBHex, true);
+          applyColorToActiveTarget(result.sRGBHex, true);
         }
       } catch (err) {
         if (err?.name !== 'AbortError') {
@@ -1818,17 +1849,9 @@
       }
     }
 
-    function openColorPickerForSwatch(cardId, anchorEl) {
-      if (isReadOnlyMode) return;
-      const board = studioState.boards[studioState.activeBoardId];
-      const card = board?.cards.find(c => c.id === cardId && c.type === 'swatches');
-      if (!card) return;
-
-      activeSwatchCardId = cardId;
-      const swatchHex = normalizeHex(card.color || card.colors?.[0] || '#1E8A5B');
-      card.color = swatchHex;
-      syncPickerStateFromHex(swatchHex);
-
+    function showColorPicker(target, initialHex, anchorEl) {
+      activePickerTarget = target;
+      syncPickerStateFromHex(normalizeHex(initialHex));
       const popover = document.getElementById('colorPickerPopover');
       document.getElementById('cpStatusNotice').textContent = '';
       popover.classList.remove('hidden');
@@ -1847,11 +1870,30 @@
       renderColorPickerVisuals();
     }
 
+    function openColorPickerForSwatch(cardId, anchorEl) {
+      if (isReadOnlyMode) return;
+      const board = studioState.boards[studioState.activeBoardId];
+      const card = board?.cards.find(c => c.id === cardId && c.type === 'swatches');
+      if (!card) return;
+
+      const swatchHex = normalizeHex(card.color || card.colors?.[0] || '#1E8A5B');
+      card.color = swatchHex;
+      showColorPicker({ kind: 'swatch', id: cardId }, swatchHex, anchorEl);
+    }
+
+    function openColorPickerForCanvasItem(target, anchorEl) {
+      if (isReadOnlyMode) return;
+      const item = getCanvasContextModel(target);
+      if (!item) return;
+
+      showColorPicker({ kind: 'canvas', target: { ...target } }, item.boardColor || '#60A5FA', anchorEl);
+    }
+
     function closeColorPickerPopover() {
       const popover = document.getElementById('colorPickerPopover');
       if (!popover) return;
       popover.classList.add('hidden');
-      activeSwatchCardId = null;
+      activePickerTarget = null;
     }
 
     function initColorPickerInteractions() {
@@ -1865,7 +1907,7 @@
         const yRatio = clamp((e.clientY - rect.top) / rect.height, 0, 1);
         cpSat = Math.round(xRatio * 100);
         cpVal = Math.round((1 - yRatio) * 100);
-        applyColorToActiveSwatch(getCurrentPickerHex(), false);
+        applyColorToActiveTarget(getCurrentPickerHex(), false);
       }
 
       svBox.addEventListener('pointerdown', (e) => {
@@ -1876,7 +1918,7 @@
         const onUp = () => {
           window.removeEventListener('pointermove', onMove);
           window.removeEventListener('pointerup', onUp);
-          applyColorToActiveSwatch(getCurrentPickerHex(), true);
+          applyColorToActiveTarget(getCurrentPickerHex(), true);
         };
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
@@ -1886,7 +1928,7 @@
         const rect = hueTrack.getBoundingClientRect();
         const xRatio = clamp((e.clientX - rect.left) / rect.width, 0, 1);
         cpHue = Math.round(xRatio * 360);
-        applyColorToActiveSwatch(getCurrentPickerHex(), false);
+        applyColorToActiveTarget(getCurrentPickerHex(), false);
       }
 
       hueTrack.addEventListener('pointerdown', (e) => {
@@ -1897,7 +1939,7 @@
         const onUp = () => {
           window.removeEventListener('pointermove', onMove);
           window.removeEventListener('pointerup', onUp);
-          applyColorToActiveSwatch(getCurrentPickerHex(), true);
+          applyColorToActiveTarget(getCurrentPickerHex(), true);
         };
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
@@ -1912,80 +1954,47 @@
 
     function getDefaultState() {
       const rootId = crypto.randomUUID();
-      const subId = crypto.randomUUID();
       return {
         activeBoardId: rootId,
         boards: {
           [rootId]: {
             id: rootId,
             parentId: null,
-            title: 'Night Shoot — Scene 01',
-            description: 'Moody low-key sequence with rain reflections and framing notes.',
-            subBoards: [{ id: subId, x: 24, y: 24 }],
-            bin: [],
-            cards: [
-              {
-                id: 'c1',
-                type: 'shot',
-                title: 'Shot 01 • Exterior Alley',
-                ratio: '16:9',
-                shotSize: 'Medium Close-Up',
-                lens: '50mm Anamorphic',
-                movement: 'Slow Handheld',
-                notes: 'Wet pavement & neon reflection before subject steps into frame.',
-                attachmentName: '',
-                attachmentType: '',
-                attachmentData: '',
-                x: 312,
-                y: 24
-              },
-              {
-                id: 'c2',
-                type: 'todo',
-                title: 'Pre-Light Checklist',
-                items: [
-                  { id: 't1', text: 'Test 50mm anamorphic focus marks', done: true },
-                  { id: 't2', text: 'Check rain machine water supply', done: false },
-                  { id: 't3', text: 'Confirm talent call time', done: false }
-                ],
-                x: 744,
-                y: 24
-              },
-              {
-                id: 'c3',
-                type: 'column',
-                title: 'Camera & Lighting Column',
-                notes: 'Drag any card or sub-board into this column to group it here.',
-                cards: [],
-                x: 1128,
-                y: 24
-              }
-            ]
-          },
-          [subId]: {
-            id: subId,
-            parentId: rootId,
-            title: 'Wardrobe & Styling',
-            description: 'Textiles and tones for lead character.',
+            title: 'Untitled Project 01',
+            description: '',
             subBoards: [],
             bin: [],
-            cards: [
-              {
-                id: 'c5',
-                type: 'mood',
-                title: 'Waxed Canvas Trench',
-                colors: ['#0A0A0A', '#262626', '#10B981', '#E5E5E5'],
-                notes: 'Drag an image here or upload one to extract palette swatches.',
-                attachmentName: '',
-                attachmentType: '',
-                attachmentData: '',
-                x: 24,
-                y: 24
-              }
-            ]
+            cards: []
           }
         }
       };
+    }
+
+    function getStudioStorageKey(userId = currentAuthUser?.id) {
+      return userId ? `${STORAGE_KEY}:${userId}` : `${STORAGE_KEY}:guest`;
+    }
+
+    function loadLocalStudioState(userId = currentAuthUser?.id) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(getStudioStorageKey(userId)) || 'null');
+        const boards = saved?.boards;
+        if (!boards || typeof boards !== 'object' || Array.isArray(boards)) return getDefaultState();
+        const validBoards = Object.values(boards).filter(board => board && board.id);
+        if (!validBoards.length) return getDefaultState();
+        const activeBoard = boards[saved.activeBoardId];
+        const fallbackBoard = validBoards.find(board =>
+          board.parentId === null || board.parentId === undefined
+        ) || validBoards[0];
+        return {
+          ...saved,
+          activeBoardId: activeBoard ? saved.activeBoardId : fallbackBoard.id,
+          boards: Object.fromEntries(validBoards.map(board => [board.id, board]))
+        };
+      } catch (err) {
+        console.warn('Could not read locally saved Studio boards:', err);
+        setStudioNotice('Could not read your saved board data. A new empty project is ready.');
+        return getDefaultState();
+      }
     }
 
     function loadSharedBoardIfPresent() {
@@ -2015,9 +2024,7 @@
     }
 
     let studioState = getDefaultState();
-    if (!loadSharedBoardIfPresent()) {
-      studioState = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || getDefaultState();
-    }
+    loadSharedBoardIfPresent();
 
     const MAX_UNDO_STEPS = 100;
     let undoHistory = [];
@@ -2060,7 +2067,7 @@
       cachedPdfRender = null;
       try {
         recordStudioHistory();
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(studioState));
+        localStorage.setItem(getStudioStorageKey(), JSON.stringify(studioState));
         setStudioNotice('');
       } catch (err) {
         console.warn('Could not save studio state to localStorage:', err);
@@ -2279,7 +2286,73 @@
       }
     }
 
-    function getNextSpot(board) {
+    function getNextSpot(board, type = 'note') {
+      const viewport = document.getElementById('canvasViewport');
+      const surface = document.getElementById('spatialSurface');
+      const container = document.getElementById('itemsContainer');
+      if (viewport && surface && container) {
+        const viewportRect = viewport.getBoundingClientRect();
+        const surfaceRect = surface.getBoundingClientRect();
+        const stickyHeader = viewport.querySelector('.sticky.top-0');
+        const headerBottom = stickyHeader?.getBoundingClientRect().bottom || viewportRect.top;
+        const bounds = {
+          left: viewportRect.left + 16,
+          top: Math.max(viewportRect.top, headerBottom) + 16,
+          right: viewportRect.left + viewport.clientWidth - 16,
+          bottom: viewportRect.top + viewport.clientHeight - 16
+        };
+        const centerX = (bounds.left + bounds.right) / 2;
+        const centerY = (bounds.top + bounds.bottom) / 2;
+        const sizes = {
+          shot: [400, 440],
+          mood: [320, 400],
+          image: [288, 280],
+          swatches: [256, 300],
+          doc: [288, 300],
+          todo: [288, 300],
+          column: [288, 360],
+          subboard: [240, 160],
+          note: [256, 240]
+        };
+        const [width, height] = sizes[type] || sizes.note;
+        const scaledWidth = width * currentZoom;
+        const scaledHeight = height * currentZoom;
+        const stepX = (width + 24) * currentZoom;
+        const stepY = (height + 24) * currentZoom;
+        const occupied = Array.from(container.children)
+          .filter(item => item.classList.contains('canvas-item'))
+          .map(item => item.getBoundingClientRect());
+
+        for (let radius = 0; radius <= 6; radius++) {
+          for (let row = -radius; row <= radius; row++) {
+            for (let col = -radius; col <= radius; col++) {
+              if (Math.max(Math.abs(row), Math.abs(col)) !== radius) continue;
+              const left = centerX - scaledWidth / 2 + col * stepX;
+              const top = centerY - scaledHeight / 2 + row * stepY;
+              const right = left + scaledWidth;
+              const bottom = top + scaledHeight;
+              if (left < bounds.left || top < bounds.top || right > bounds.right || bottom > bounds.bottom) continue;
+              const overlaps = occupied.some(item =>
+                left < item.right && right > item.left && top < item.bottom && bottom > item.top
+              );
+              if (!overlaps) {
+                return {
+                  x: snapToGrid((left - surfaceRect.left) / currentZoom),
+                  y: snapToGrid((top - surfaceRect.top) / currentZoom)
+                };
+              }
+            }
+          }
+        }
+
+        const left = Math.max(bounds.left, Math.min(centerX - scaledWidth / 2, bounds.right - scaledWidth));
+        const top = Math.max(bounds.top, Math.min(centerY - scaledHeight / 2, bounds.bottom - scaledHeight));
+        return {
+          x: snapToGrid((left - surfaceRect.left) / currentZoom),
+          y: snapToGrid((top - surfaceRect.top) / currentZoom)
+        };
+      }
+
       const count = (board.subBoards?.length || 0) + (board.cards?.length || 0);
       return {
         x: snapToGrid(24 + (count % 3) * 432),
@@ -2302,7 +2375,7 @@
       const board = studioState.boards[studioState.activeBoardId];
       if (!board) return;
 
-      const rawSpot = customSpot || getNextSpot(board);
+      const rawSpot = customSpot || getNextSpot(board, type);
       const spot = { x: snapToGrid(rawSpot.x), y: snapToGrid(rawSpot.y) };
       let createdId = null;
 
@@ -2387,7 +2460,7 @@
       closeColorPickerPopover();
       const board = studioState.boards[studioState.activeBoardId];
       if (!board) return;
-      pendingImageSpot = customSpot || getNextSpot(board);
+      pendingImageSpot = customSpot || getNextSpot(board, 'image');
       const input = document.getElementById('imageCardFileInput');
       if (!input) return;
       input.value = '';
@@ -2405,7 +2478,7 @@
       const board = studioState.boards[studioState.activeBoardId];
       if (!board) return;
 
-      const rawSpot = spot || getNextSpot(board);
+      const rawSpot = spot || getNextSpot(board, 'image');
       const targetSpot = { x: snapToGrid(rawSpot.x), y: snapToGrid(rawSpot.y) };
       const progressId = startUploadProgress(file);
       const reader = new FileReader();
@@ -2494,7 +2567,7 @@
       closeColorPickerPopover();
       const board = studioState.boards[studioState.activeBoardId];
       if (!board) return;
-      pendingDocSpot = customSpot || getNextSpot(board);
+      pendingDocSpot = customSpot || getNextSpot(board, 'doc');
       const input = document.getElementById('docFileInput');
       input.value = '';
       input.click();
@@ -2509,7 +2582,7 @@
       const board = studioState.boards[studioState.activeBoardId];
       if (!board) return;
 
-      const rawSpot = spot || getNextSpot(board);
+      const rawSpot = spot || getNextSpot(board, 'doc');
       const targetSpot = { x: snapToGrid(rawSpot.x), y: snapToGrid(rawSpot.y) };
       const progressId = startUploadProgress(file);
       const input = event.target;
@@ -2632,7 +2705,7 @@
       if (idx === -1) return;
       if (columnCard.cards[idx].locked) return;
       const [item] = columnCard.cards.splice(idx, 1);
-      const rawSpot = dropSpot || getNextSpot(board);
+      const rawSpot = dropSpot || getNextSpot(board, item.kind === 'subboard' ? 'subboard' : item.type);
       const spot = { x: snapToGrid(rawSpot.x), y: snapToGrid(rawSpot.y) };
 
       if (item.kind === 'subboard' && item.subId && studioState.boards[item.subId]) {
@@ -2669,6 +2742,12 @@
 
     function deleteColumnItem(columnCardId, nestedId) {
       if (isReadOnlyMode) return;
+      if (
+        activePickerTarget?.kind === 'canvas'
+        && activePickerTarget.target.kind === 'nested'
+        && activePickerTarget.target.columnId === columnCardId
+        && activePickerTarget.target.id === nestedId
+      ) closeColorPickerPopover();
       const board = studioState.boards[studioState.activeBoardId];
       const columnCard = board?.cards.find(c => c.id === columnCardId && c.type === 'column');
       if (!columnCard || !Array.isArray(columnCard.cards)) return;
@@ -2723,6 +2802,7 @@
           <div
             data-column-id="${columnCard.id}"
             data-nested-id="${item.id}"
+            style="${getBoardColorStyle(item)}"
             class="column-nested-item relative bg-[#0A0A0A] border border-[#262626] rounded-xl p-2.5 space-y-1.5"
           >
             <div class="nested-drag-handle cursor-grab active:cursor-grabbing flex items-center justify-between gap-1 text-[10px] select-none" title="Drag to move into another column or onto canvas">
@@ -2768,6 +2848,11 @@
       return `${w}${h}`;
     }
 
+    function getBoardColorStyle(item) {
+      if (!item?.boardColor) return '';
+      return `outline: 2px solid ${normalizeHex(item.boardColor)}; outline-offset: -2px;`;
+    }
+
     function updateBoardMeta(field, value) {
       if (isReadOnlyMode) return;
       const board = studioState.boards[studioState.activeBoardId];
@@ -2800,20 +2885,12 @@
       if (!board) return;
       const card = board.cards.find(c => c.id === cardId);
       if (!card) return;
-      const cardSnapshot = snapshotCardForBin(card);
 
       if (field === 'color') {
         card.color = normalizeHex(value);
       } else {
         const cleaned = value.trim();
         card[field] = cleaned;
-      }
-
-      if (moveEmptyCardToBin(board, card, cardSnapshot)) {
-        saveState();
-        renderStudio();
-        setStudioNotice('Empty card moved to the Bin. Restore it from the Bin if needed.');
-        return;
       }
 
       if (field === 'title' && !card.title) card.title = 'Untitled';
@@ -2915,14 +2992,7 @@
       const card = board?.cards.find(c => c.id === cardId);
       const item = card?.items?.find(i => i.id === itemId);
       if (!item) return;
-      const cardSnapshot = snapshotCardForBin(card);
       item.text = text.trim() || 'Untitled task';
-      if (moveEmptyCardToBin(board, card, cardSnapshot)) {
-        saveState();
-        renderStudio();
-        setStudioNotice('Empty card moved to the Bin. Restore it from the Bin if needed.');
-        return;
-      }
       saveState();
     }
 
@@ -3119,7 +3189,7 @@
 
     function renderStudio(options = {}) {
       const preservePicker = Boolean(options.preservePicker);
-      const savedPickerCardId = activeSwatchCardId;
+      const savedPickerTarget = activePickerTarget ? { ...activePickerTarget } : null;
 
       const activeBoard = studioState.boards[studioState.activeBoardId] || Object.values(studioState.boards)[0];
       if (!activeBoard) return;
@@ -3188,12 +3258,13 @@
       subItems.forEach(ref => {
         const sub = studioState.boards[ref.id];
         if (!sub) return;
+        const subBoardColor = normalizeHex(ref.boardColor || '#60A5FA');
         html += `
           <div
             data-kind="subboard"
             data-id="${sub.id}"
             ondblclick="selectBoard('${sub.id}')"
-            style="left: ${ref.x}px; top: ${ref.y}px; ${getItemSizeStyle(ref)}"
+            style="left: ${ref.x}px; top: ${ref.y}px; ${getItemSizeStyle(ref)} ${getBoardColorStyle(ref)}"
             class="canvas-item group absolute w-60 bg-[#171717] border border-[#262626] hover:border-[#60A5FA] rounded-2xl p-4 shadow-2xl transition-colors"
           >
             ${renderResizeHandles()}
@@ -3225,8 +3296,8 @@
               data-kind="card"
               data-card-type="image"
               data-id="${card.id}"
-              style="left: ${card.x}px; top: ${card.y}px; ${getItemSizeStyle(card)}"
-              class="canvas-item group absolute w-72 select-none"
+              style="left: ${card.x}px; top: ${card.y}px; ${getItemSizeStyle(card)} ${getBoardColorStyle(card)}"
+              class="canvas-item group absolute w-72 select-none rounded-2xl"
             >
               ${renderResizeHandles()}
               <div class="pdf-hide-control drag-handle cursor-grab active:cursor-grabbing opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150 mb-1.5 flex items-center justify-between gap-2 px-1">
@@ -3276,7 +3347,7 @@
               data-kind="card"
               data-card-type="shot"
               data-id="${card.id}"
-              style="left: ${card.x}px; top: ${card.y}px; ${getItemSizeStyle(card)}"
+              style="left: ${card.x}px; top: ${card.y}px; ${getItemSizeStyle(card)} ${getBoardColorStyle(card)}"
               class="canvas-item image-assign-target group absolute ${shotCardWidthClass} bg-[#171717] border border-[#262626] hover:border-[#9333EA]/60 rounded-2xl p-4 shadow-2xl transition-all duration-150 space-y-3"
             >
               ${renderResizeHandles()}
@@ -3365,7 +3436,7 @@
               data-kind="card"
               data-card-type="mood"
               data-id="${card.id}"
-              style="left: ${card.x}px; top: ${card.y}px; ${getItemSizeStyle(card)}"
+              style="left: ${card.x}px; top: ${card.y}px; ${getItemSizeStyle(card)} ${getBoardColorStyle(card)}"
               class="canvas-item image-assign-target group absolute w-80 bg-[#171717] border border-[#262626] hover:border-[#10B981]/60 rounded-2xl p-4 shadow-2xl transition-colors space-y-2.5"
             >
               ${renderResizeHandles()}
@@ -3390,7 +3461,7 @@
             <article
               data-kind="card"
               data-id="${card.id}"
-              style="left: ${card.x}px; top: ${card.y}px; ${getItemSizeStyle(card)}"
+              style="left: ${card.x}px; top: ${card.y}px; ${getItemSizeStyle(card)} ${getBoardColorStyle(card)}"
               class="canvas-item group absolute w-64 bg-[#171717] border border-[#262626] hover:border-fuchsia-400/60 rounded-2xl p-4 shadow-2xl transition-colors space-y-2.5"
             >
               ${renderResizeHandles()}
@@ -3427,7 +3498,7 @@
             <article
               data-kind="card"
               data-id="${card.id}"
-              style="left: ${card.x}px; top: ${card.y}px; ${getItemSizeStyle(card)}"
+              style="left: ${card.x}px; top: ${card.y}px; ${getItemSizeStyle(card)} ${getBoardColorStyle(card)}"
               class="canvas-item group absolute w-72 bg-[#171717] border-l-2 border-sky-400 border-y border-r border-[#262626] rounded-2xl p-4 shadow-2xl space-y-2.5"
             >
               ${renderResizeHandles()}
@@ -3464,7 +3535,7 @@
             <article
               data-kind="card"
               data-id="${card.id}"
-              style="left: ${card.x}px; top: ${card.y}px; ${getItemSizeStyle(card)}"
+              style="left: ${card.x}px; top: ${card.y}px; ${getItemSizeStyle(card)} ${getBoardColorStyle(card)}"
               class="canvas-item group absolute w-72 bg-[#171717] border border-[#262626] hover:border-emerald-400/60 rounded-2xl p-4 shadow-2xl space-y-2.5"
             >
               ${renderResizeHandles()}
@@ -3485,7 +3556,7 @@
               data-kind="card"
               data-card-type="column"
               data-id="${card.id}"
-              style="left: ${card.x}px; top: ${card.y}px; ${getItemSizeStyle(card)}"
+              style="left: ${card.x}px; top: ${card.y}px; ${getItemSizeStyle(card)} ${getBoardColorStyle(card)}"
               class="canvas-item column-drop-target group absolute w-72 min-h-[340px] bg-[#171717]/90 border-t-2 border-amber-400 border-x border-b border-[#262626] rounded-2xl p-4 shadow-2xl flex flex-col justify-between space-y-3 transition-shadow"
             >
               ${renderResizeHandles()}
@@ -3513,7 +3584,7 @@
             <article
               data-kind="card"
               data-id="${card.id}"
-              style="left: ${card.x}px; top: ${card.y}px; ${getItemSizeStyle(card)}"
+              style="left: ${card.x}px; top: ${card.y}px; ${getItemSizeStyle(card)} ${getBoardColorStyle(card)}"
               class="canvas-item group absolute w-64 bg-[#171717] border-l-2 border-[#3B82F6] border-y border-r border-[#262626] rounded-2xl p-4 shadow-2xl space-y-2"
             >
               ${renderResizeHandles()}
@@ -3540,8 +3611,8 @@
       attachNestedColumnDrag();
       applyReadOnlyUI();
 
-      if (preservePicker && savedPickerCardId) {
-        activeSwatchCardId = savedPickerCardId;
+      if (preservePicker && savedPickerTarget) {
+        activePickerTarget = savedPickerTarget;
         renderColorPickerVisuals();
       }
     }
@@ -3560,6 +3631,15 @@
       if (target.kind !== 'nested') return getCanvasItemModel(target.kind, target.id);
       const column = getCanvasItemModel('card', target.columnId);
       return column?.cards?.find(item => item.id === target.id) || null;
+    }
+
+    function getCanvasItemElement(target) {
+      const selector = target?.kind === 'nested' ? '.column-nested-item' : '.canvas-item';
+      return Array.from(document.querySelectorAll(selector)).find(item =>
+        target.kind === 'nested'
+          ? item.dataset.columnId === target.columnId && item.dataset.nestedId === target.id
+          : item.dataset.kind === target.kind && item.dataset.id === target.id
+      ) || null;
     }
 
     function applyCanvasLockState() {
@@ -3686,9 +3766,14 @@
       } else if (target?.type === 'canvas') {
         const locked = Boolean(getCanvasContextModel(target)?.locked);
         const lockAction = contextMenuButton('toggle-lock', locked ? 'Unlock in place' : 'Lock in place', '', isReadOnlyMode);
+        const contextModel = getCanvasContextModel(target);
+        const colorActions = `
+          ${contextMenuButton('change-item-color', target.kind === 'subboard' ? 'Change board color' : 'Change item color', '', isReadOnlyMode)}
+          ${contextModel?.boardColor ? contextMenuButton('clear-item-color', 'Clear color', '', isReadOnlyMode) : ''}
+        `;
         targetActions = target.kind === 'subboard'
-          ? `${lockAction}${contextMenuButton('open-board', 'Open board')}${contextMenuButton('move-to-bin', 'Move board to Bin', 'Delete', isReadOnlyMode, true)}`
-          : `${lockAction}${contextMenuButton('move-to-bin', target.kind === 'nested' ? 'Move item to Bin' : 'Move card to Bin', 'Delete', isReadOnlyMode, true)}`;
+          ? `${lockAction}${colorActions}${contextMenuButton('open-board', 'Open board')}${contextMenuButton('move-to-bin', 'Move board to Bin', 'Delete', isReadOnlyMode, true)}`
+          : `${lockAction}${colorActions}${contextMenuButton('move-to-bin', target.kind === 'nested' ? 'Move item to Bin' : 'Move card to Bin', 'Delete', isReadOnlyMode, true)}`;
       } else {
         const addTypes = [
           ['shot', 'Add Shot'],
@@ -3750,6 +3835,20 @@
       }
       if (action === 'toggle-lock') {
         toggleCanvasItemLock(target);
+        return;
+      }
+      if (action === 'change-item-color') {
+        if (isReadOnlyMode || target?.type !== 'canvas') return;
+        openColorPickerForCanvasItem(target, getCanvasItemElement(target));
+        return;
+      }
+      if (action === 'clear-item-color') {
+        if (isReadOnlyMode || target?.type !== 'canvas') return;
+        const item = getCanvasContextModel(target);
+        if (!item?.boardColor) return;
+        delete item.boardColor;
+        saveState();
+        renderStudio();
         return;
       }
       if (action === 'move-to-bin') {
@@ -4531,17 +4630,30 @@
     // Bin Functions
     function deleteCard(cardId) {
       if (isReadOnlyMode) return;
-      if (activeSwatchCardId === cardId) closeColorPickerPopover();
+      if (
+        (activePickerTarget?.kind === 'swatch' && activePickerTarget.id === cardId)
+        || (
+          activePickerTarget?.kind === 'canvas'
+          && activePickerTarget.target.kind === 'card'
+          && activePickerTarget.target.id === cardId
+        )
+      ) closeColorPickerPopover();
       const board = studioState.boards[studioState.activeBoardId];
       if (!board) return;
       const target = board.cards.find(c => c.id === cardId);
       if (!target || !moveCardToBin(board, target)) return;
       saveState();
       renderStudio();
+      setStudioNotice('Moved to the Bin. Restore it from the Bin if needed.');
     }
 
     function deleteSubBoard(subId) {
       if (isReadOnlyMode) return;
+      if (
+        activePickerTarget?.kind === 'canvas'
+        && activePickerTarget.target.kind === 'subboard'
+        && activePickerTarget.target.id === subId
+      ) closeColorPickerPopover();
       const board = studioState.boards[studioState.activeBoardId];
       const sub = studioState.boards[subId];
       if (!board || !sub) return;
@@ -5227,7 +5339,6 @@
     updateAuthBadgeUI();
     initColorPickerInteractions();
     initCanvasContextInteractions();
-    renderStudio();
     initStudioSession();
   </script>
 

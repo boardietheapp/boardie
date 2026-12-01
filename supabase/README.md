@@ -17,6 +17,10 @@ The `board-attachments` bucket is public so shared board previews can display at
 
 Only the Supabase publishable key belongs in browser code. Never expose a service-role key or database password in the app.
 
+## Contact support submissions
+
+The `support_requests` table stores the name, email address, topic, message, and submission time for Contact Support requests. The public form can insert validated requests, but anonymous and authenticated users cannot read submissions. Review requests from the Supabase dashboard; email notifications are not configured.
+
 ## Paystack billing
 
 The billing migration and seven Edge Functions have been applied/deployed to the existing Supabase project `btokprmspwebfddztnho`. This is a backend deployment only; it does not publish the website. Checkout is not considered end-to-end verified until a Paystack test-mode payment and webhook have been exercised.

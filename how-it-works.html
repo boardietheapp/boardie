@@ -147,10 +147,11 @@
             <div class="grid sm:grid-cols-2 gap-4">
               <div class="space-y-1.5">
                 <label for="supportName" class="block text-xs text-neutral-300">Your Name</label>
-                <input 
+                <input
                   type="text" 
                   id="supportName" 
                   required 
+                  maxlength="120"
                   placeholder="Your Name" 
                   class="w-full bg-[#0A0A0A] border border-[#262626] focus:border-[#9333EA] focus:outline-none rounded-xl px-4 py-2.5 text-sm text-[#E5E5E5] placeholder-neutral-600 transition"
                 />
@@ -158,10 +159,11 @@
 
               <div class="space-y-1.5">
                 <label for="supportEmail" class="block text-xs text-neutral-300">Email Address</label>
-                <input 
+                <input
                   type="email" 
                   id="supportEmail" 
                   required 
+                  maxlength="254"
                   placeholder="you@example.com" 
                   class="w-full bg-[#0A0A0A] border border-[#262626] focus:border-[#9333EA] focus:outline-none rounded-xl px-4 py-2.5 text-sm text-[#E5E5E5] placeholder-neutral-600 transition"
                 />
@@ -185,10 +187,12 @@
 
             <div class="space-y-1.5">
               <label for="supportMessage" class="block text-xs text-neutral-300">Message</label>
-              <textarea 
+              <textarea
                 id="supportMessage" 
                 rows="4" 
                 required 
+                minlength="10"
+                maxlength="5000"
                 placeholder="Tell us what you're working on or what went wrong..." 
                 class="w-full bg-[#0A0A0A] border border-[#262626] focus:border-[#9333EA] focus:outline-none rounded-xl px-4 py-2.5 text-sm text-[#E5E5E5] placeholder-neutral-600 transition resize-none"
               ></textarea>
@@ -360,18 +364,6 @@
   </aside>
 
   <script>
-    function handleSupportSubmit(event) {
-      event.preventDefault();
-      const name = document.getElementById('supportName').value.trim();
-      const email = document.getElementById('supportEmail').value.trim();
-      const topic = document.getElementById('supportTopic').value;
-      const confirmBox = document.getElementById('supportConfirmation');
-
-      confirmBox.textContent = `Thanks, ${name}! Your "${topic}" message has been logged for ${email}. We'll follow up shortly.`;
-      confirmBox.classList.remove('hidden');
-      event.target.reset();
-    }
-
     const backdrop = document.getElementById('authBackdrop');
     const drawer = document.getElementById('authDrawer');
     let currentAuthMode = 'login';
@@ -432,6 +424,7 @@
   </script>
   <script src="assets/supabase-auth.js"></script>
   <script src="assets/supabase-newsletter.js"></script>
+  <script src="assets/supabase-support.js"></script>
 
 </body>
 </html>
