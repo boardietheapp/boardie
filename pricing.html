@@ -762,7 +762,22 @@
 
     async function selectPlan(planKey) {
       if (planKey === 'free') {
-        window.location.href = 'studio.html';
+        const client = window.boardieSupabase;
+        if (!client) {
+          showPricingNotice('Sign-up is temporarily unavailable. Please try again later.');
+          return;
+        }
+        try {
+          const { data, error } = await client.auth.getSession();
+          if (error) throw error;
+          if (data?.session?.user) {
+            window.location.href = 'studio.html';
+          } else {
+            openAuthDrawer('signup');
+          }
+        } catch (error) {
+          showPricingNotice(error?.message || 'Could not check your sign-in status. Please try again.');
+        }
         return;
       }
       if (currentPlanHasActiveSubscription) {
