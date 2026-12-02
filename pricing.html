@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pricing — boardie</title>
+  <title>Pricing - boardie</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://js.paystack.co/v2/inline.js"></script>
@@ -141,6 +141,10 @@
               <span class="w-1.5 h-1.5 rounded-full bg-[#60A5FA]"></span>
               Read-only preview links & PDF export
             </li>
+            <li class="flex items-center gap-2.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-[#60A5FA]"></span>
+              Adjustable canvas zoom
+            </li>
           </ul>
         </div>
 
@@ -175,7 +179,7 @@
             </li>
             <li class="flex items-center gap-2.5">
               <span class="w-1.5 h-1.5 rounded-full bg-[#34D399]"></span>
-              Smart alignment guides, zoom & board Bin recovery
+              Smart alignment guides & board Bin recovery
             </li>
           </ul>
         </div>
@@ -207,11 +211,11 @@
             </li>
             <li class="flex items-center gap-2.5">
               <span class="w-1.5 h-1.5 rounded-full bg-[#A855F7]"></span>
-              Multi-column department workflows & shared links
+              Shared production workspaces & multi-column workflows
             </li>
             <li class="flex items-center gap-2.5">
               <span class="w-1.5 h-1.5 rounded-full bg-[#A855F7]"></span>
-              Centralized billing & studio invoice details
+              Workspace billing details managed by the owner
             </li>
           </ul>
         </div>
@@ -235,9 +239,12 @@
         <a href="features.html" class="bg-[#171717] hover:bg-[#222222] border border-[#262626] text-[#E5E5E5] px-5 py-3 rounded-xl text-sm transition">
           Explore Features &rarr;
         </a>
-        <button onclick="openAuthDrawer('signup')" class="bg-[#9333EA] hover:bg-[#A855F7] text-white font-semibold px-6 py-3 rounded-xl text-sm transition">
+        <button data-auth-guest-cta onclick="openAuthDrawer('signup')" class="bg-[#9333EA] hover:bg-[#A855F7] text-white font-semibold px-6 py-3 rounded-xl text-sm transition">
           Start Free
         </button>
+        <a data-authenticated-cta href="studio.html" class="hidden bg-[#9333EA] hover:bg-[#A855F7] text-white font-semibold px-6 py-3 rounded-xl text-sm transition">
+          Open Studio
+        </a>
       </div>
     </div>
   </section>
@@ -451,6 +458,7 @@
     let fxUpdatedAt = '';
     let detectedCountry = '';
     let checkoutInProgress = false;
+    const PENDING_CHECKOUT_MAX_AGE_MS = 30 * 60 * 1000;
     let activeCheckoutSession = null;
     let paymentVerificationInProgress = false;
     let currentPlanHasActiveSubscription = false;
@@ -805,12 +813,17 @@
       }
       if (!sessionData?.session) {
         try {
-          sessionStorage.setItem('boardie_pending_checkout', JSON.stringify({ planKey, billingCycle, displayCurrency }));
+          sessionStorage.setItem('boardie_pending_checkout', JSON.stringify({
+            planKey,
+            billingCycle,
+            displayCurrency,
+            createdAt: new Date().toISOString()
+          }));
         } catch (error) {
           console.warn('Could not save the pending checkout:', error);
         }
         showPricingNotice('Sign in to continue to secure Paystack checkout.');
-        openAuthDrawer('login');
+        openAuthDrawer('login', true);
         return;
       }
 
@@ -985,6 +998,7 @@
       if (!sessionData?.session) {
         try {
           sessionStorage.setItem('boardie_pending_payment_reference', reference);
+          sessionStorage.setItem('boardie_pending_payment_reference_at', new Date().toISOString());
         } catch (error) {
           console.warn('Could not save the pending payment verification:', error);
         }
@@ -1007,9 +1021,19 @@
 
       if (new URLSearchParams(window.location.search).get('resumeCheckout') === '1') {
         try {
-          const pending = JSON.parse(sessionStorage.getItem('boardie_pending_checkout') || 'null');
+          const pendingCheckout = sessionStorage.getItem('boardie_pending_checkout');
           sessionStorage.removeItem('boardie_pending_checkout');
-          if (pending && ['pro', 'team'].includes(pending.planKey) && ['monthly', 'annual'].includes(pending.billingCycle)) {
+          const pending = JSON.parse(pendingCheckout || 'null');
+          const createdAt = Date.parse(pending?.createdAt || '');
+          const age = Date.now() - createdAt;
+          if (
+            pending
+            && ['pro', 'team'].includes(pending.planKey)
+            && ['monthly', 'annual'].includes(pending.billingCycle)
+            && Number.isFinite(createdAt)
+            && age >= 0
+            && age <= PENDING_CHECKOUT_MAX_AGE_MS
+          ) {
             setBillingCycle(pending.billingCycle);
             await setDisplayCurrency(pending.displayCurrency);
             await selectPlan(pending.planKey);
@@ -1024,7 +1048,14 @@
     const drawer = document.getElementById('authDrawer');
     let currentAuthMode = 'login';
 
-    function openAuthDrawer(mode = 'login') {
+    function openAuthDrawer(mode = 'login', preservePendingCheckout = false) {
+      if (!preservePendingCheckout) {
+        try {
+          sessionStorage.removeItem('boardie_pending_checkout');
+        } catch (error) {
+          console.warn('Could not clear the pending checkout:', error);
+        }
+      }
       switchAuthMode(mode);
       backdrop.classList.remove('hidden');
       void backdrop.offsetWidth;
@@ -1044,6 +1075,7 @@
 
     function switchAuthMode(mode) {
       currentAuthMode = mode;
+      window.updateAuthRecoveryActions?.(mode);
       const tabLogin = document.getElementById('tabLogin');
       const tabSignup = document.getElementById('tabSignup');
       const nameGroup = document.getElementById('nameFieldGroup');
@@ -1085,6 +1117,7 @@
   </script>
   <script src="assets/supabase-auth.js"></script>
   <script src="assets/supabase-newsletter.js"></script>
+  <script type="module" src="assets/site-analytics.js"></script>
 
 </body>
 </html>

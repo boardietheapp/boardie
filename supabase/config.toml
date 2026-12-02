@@ -1,5 +1,15 @@
 project_id = "btokprmspwebfddztnho"
 
+[auth]
+site_url = "https://shiny-space-sniffle-j47rggq59w7hxjv-5503.app.github.dev/"
+additional_redirect_urls = [
+  "https://shiny-space-sniffle-j47rggq59w7hxjv-5500.app.github.dev/index.html",
+  "https://shiny-space-sniffle-j47rggq59w7hxjv-5501.app.github.dev/index.html",
+  "https://shiny-space-sniffle-j47rggq59w7hxjv-5501.app.github.dev/studio.html",
+  "http://127.0.0.1:5501/studio.html",
+  "https://shiny-space-sniffle-j47rggq59w7hxjv-5503.app.github.dev/**"
+]
+
 [functions.pricing-estimates]
 verify_jwt = false
 

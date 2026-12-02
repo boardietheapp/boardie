@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Features — boardie</title>
+  <title>Features - boardie</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="stylesheet" href="styles.css" />
@@ -259,9 +259,12 @@
         <a href="how-it-works.html" class="bg-[#171717] hover:bg-[#222222] border border-[#262626] text-[#E5E5E5] px-5 py-3 rounded-xl text-sm transition">
           How It Works &rarr;
         </a>
-        <button onclick="openAuthDrawer('signup')" class="bg-[#9333EA] hover:bg-[#A855F7] text-white font-semibold px-6 py-3 rounded-xl text-sm transition">
+        <button data-auth-guest-cta onclick="openAuthDrawer('signup')" class="bg-[#9333EA] hover:bg-[#A855F7] text-white font-semibold px-6 py-3 rounded-xl text-sm transition">
           Start Free
         </button>
+        <a data-authenticated-cta href="studio.html" class="hidden bg-[#9333EA] hover:bg-[#A855F7] text-white font-semibold px-6 py-3 rounded-xl text-sm transition">
+          Open Studio
+        </a>
       </div>
     </div>
   </section>
@@ -445,7 +448,14 @@
     const drawer = document.getElementById('authDrawer');
     let currentAuthMode = 'login';
 
-    function openAuthDrawer(mode = 'login') {
+    function openAuthDrawer(mode = 'login', preservePendingCheckout = false) {
+      if (!preservePendingCheckout) {
+        try {
+          sessionStorage.removeItem('boardie_pending_checkout');
+        } catch (error) {
+          console.warn('Could not clear the pending checkout:', error);
+        }
+      }
       switchAuthMode(mode);
       backdrop.classList.remove('hidden');
       void backdrop.offsetWidth;
@@ -465,6 +475,7 @@
 
     function switchAuthMode(mode) {
       currentAuthMode = mode;
+      window.updateAuthRecoveryActions?.(mode);
       const tabLogin = document.getElementById('tabLogin');
       const tabSignup = document.getElementById('tabSignup');
       const nameGroup = document.getElementById('nameFieldGroup');
@@ -501,6 +512,7 @@
   </script>
   <script src="assets/supabase-auth.js"></script>
   <script src="assets/supabase-newsletter.js"></script>
+  <script type="module" src="assets/site-analytics.js"></script>
 
 </body>
 </html>

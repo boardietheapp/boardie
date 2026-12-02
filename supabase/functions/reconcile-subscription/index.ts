@@ -2,7 +2,12 @@ import { errorResponse, handleOptions, jsonResponse } from '../_shared/http.js';
 import { paystackRequest } from '../_shared/paystack.js';
 import { createAdminClient, getAuthenticatedUser } from '../_shared/supabase.js';
 
-function getPlanCode(subscription) {
+type PaystackSubscription = {
+  plan?: { plan_code?: string };
+  plan_code?: string;
+};
+
+function getPlanCode(subscription: PaystackSubscription) {
   return subscription?.plan?.plan_code || subscription?.plan_code || null;
 }
 
@@ -120,6 +125,7 @@ Deno.serve(async (request) => {
     return jsonResponse({ reconciled: true, status });
   } catch (error) {
     console.error('Could not reconcile Paystack subscription:', error);
-    return errorResponse(error.message || 'Could not reconcile the subscription.', 502);
+    const message = error instanceof Error ? error.message : 'Could not reconcile the subscription.';
+    return errorResponse(message, 502);
   }
 });

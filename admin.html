@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Admin - boardie</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="min-h-screen bg-[#0A0A0A] text-[#E5E5E5] antialiased selection:bg-[#9333EA] selection:text-white">
+  <nav class="sticky top-0 z-40 bg-[#0A0A0A]/90 backdrop-blur border-b border-[#262626]">
+    <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+      <a href="index.html" class="flex items-center gap-2.5 group" aria-label="boardie home">
+        <img src="./assets/Banner.png" alt="boardie logo" class="h-12 w-auto object-contain" />
+      </a>
+      <span class="inline-flex items-center gap-2 rounded-full border border-[#9333EA]/40 bg-[#9333EA]/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#C084FC]">
+        <span class="h-1.5 w-1.5 rounded-full bg-[#A855F7]"></span>
+        Owner Admin
+      </span>
+    </div>
+  </nav>
+
+  <header class="studio-grid border-b border-[#262626]">
+    <div class="max-w-6xl mx-auto px-6 py-14 md:py-20">
+      <div class="max-w-4xl space-y-5">
+        <div class="inline-flex items-center gap-2 rounded-full border border-[#262626] bg-[#171717] px-3 py-1 text-xs text-[#34D399]">
+          <span class="h-2 w-2 rounded-full bg-[#10B981]"></span>
+          Private workspace
+        </div>
+        <h1 class="font-heading text-5xl leading-[0.95] text-[#E5E5E5] md:text-7xl">
+          OWNER <span class="text-[#A855F7]">ADMIN</span> CONSOLE
+        </h1>
+        <p class="max-w-2xl text-base leading-relaxed text-neutral-400 md:text-lg">
+          Account and performance insights, with guarded billing and access controls.
+        </p>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-6 py-10 md:py-14">
+
+    <p id="adminStatus" class="hidden mb-6 rounded-xl border border-[#262626] bg-[#171717] px-4 py-3 text-sm text-neutral-300" role="status" aria-live="polite"></p>
+
+    <section id="adminLoginPanel" class="mx-auto max-w-md rounded-2xl border border-[#262626] bg-[#171717] p-6 shadow-2xl md:p-8">
+      <h2 class="font-heading text-2xl text-white">OWNER SIGN IN</h2>
+      <p class="text-xs text-neutral-400 mt-2">Sign in with the owner account authorized for this console.</p>
+      <form id="adminLoginForm" class="mt-5 space-y-4">
+        <div>
+          <label for="adminEmail" class="block text-xs text-neutral-300 mb-1.5">Email</label>
+          <input id="adminEmail" type="email" required autocomplete="username" class="w-full rounded-xl border border-[#333] bg-[#0A0A0A] px-3 py-2.5 text-sm text-white focus:border-[#9333EA] focus:outline-none" />
+        </div>
+        <div>
+          <label for="adminPassword" class="block text-xs text-neutral-300 mb-1.5">Password</label>
+          <input id="adminPassword" type="password" required autocomplete="current-password" class="w-full rounded-xl border border-[#333] bg-[#0A0A0A] px-3 py-2.5 text-sm text-white focus:border-[#9333EA] focus:outline-none" />
+        </div>
+        <button id="adminLoginButton" type="submit" class="w-full rounded-xl bg-[#9333EA] px-4 py-3 text-sm font-semibold text-white hover:bg-[#A855F7] disabled:cursor-wait disabled:opacity-60">Sign in</button>
+      </form>
+    </section>
+
+    <section id="adminDashboard" class="hidden">
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#262626] bg-[#171717] p-4">
+        <p id="adminIdentity" class="text-sm text-neutral-300"></p>
+        <button id="adminSignOutButton" type="button" class="rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 hover:border-neutral-500 hover:text-white">Sign out</button>
+      </div>
+
+      <nav class="flex flex-wrap gap-2 py-5" aria-label="Admin sections">
+        <button type="button" data-admin-view="overview" class="admin-tab rounded-lg bg-[#9333EA] px-3 py-2 text-xs font-semibold text-white">Overview</button>
+        <button type="button" data-admin-view="analytics" class="admin-tab rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 hover:text-white">Site insights</button>
+        <button type="button" data-admin-view="users" class="admin-tab rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 hover:text-white">Accounts</button>
+        <button type="button" data-admin-view="billing" class="admin-tab rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 hover:text-white">Billing</button>
+        <button type="button" data-admin-view="support" class="admin-tab rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 hover:text-white">Support inbox</button>
+        <button type="button" data-admin-view="audit" class="admin-tab rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 hover:text-white">Admin activity</button>
+      </nav>
+
+      <div id="adminOverview" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"></div>
+      <section id="adminAnalytics" class="hidden space-y-5">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 class="font-heading text-2xl text-white">SITE INSIGHTS</h2>
+            <p class="mt-1 text-xs text-neutral-500">Monthly aggregate page views and Core Web Vitals. No account IDs or board content are collected; data is retained for 13 months.</p>
+          </div>
+          <div class="flex flex-wrap items-end gap-2">
+            <label class="text-[11px] text-neutral-400">From
+              <input id="analyticsStartMonth" type="month" class="mt-1 block rounded-lg border border-[#333] bg-[#111] px-2 py-2 text-xs text-white" />
+            </label>
+            <label class="text-[11px] text-neutral-400">Through
+              <input id="analyticsEndMonth" type="month" class="mt-1 block rounded-lg border border-[#333] bg-[#111] px-2 py-2 text-xs text-white" />
+            </label>
+            <button type="button" data-refresh-view class="rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 hover:text-white">Refresh</button>
+            <button id="exportInsightsButton" type="button" class="rounded-lg bg-[#9333EA] px-3 py-2 text-xs font-semibold text-white hover:bg-[#A855F7]">Export CSV</button>
+          </div>
+        </div>
+        <div id="analyticsSummary" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"></div>
+        <div class="overflow-x-auto rounded-xl border border-[#262626]">
+          <table class="w-full min-w-[760px] text-left text-xs">
+            <thead class="bg-[#171717] text-neutral-400">
+              <tr><th class="px-4 py-3 font-medium">Month</th><th class="px-4 py-3 font-medium">Page</th><th class="px-4 py-3 font-medium">Views</th><th class="px-4 py-3 font-medium">Good LCP</th><th class="px-4 py-3 font-medium">Good INP</th><th class="px-4 py-3 font-medium">Good CLS</th></tr>
+            </thead>
+            <tbody id="analyticsRows" class="divide-y divide-[#262626]"></tbody>
+          </table>
+        </div>
+      </section>
+      <section id="adminUsers" class="hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="font-heading text-2xl text-white">ACCOUNTS</h2>
+            <p class="text-xs text-neutral-500 mt-1">Free accounts can receive Pro or Team access without a charge. Admin grants remain until revoked; paid billing plans are not changed.</p>
+          </div>
+          <div class="flex gap-2">
+            <input id="accountSearch" type="search" placeholder="Filter loaded accounts" aria-label="Filter loaded accounts" class="rounded-lg border border-[#333] bg-[#111] px-3 py-2 text-xs text-white placeholder-neutral-500 focus:border-[#9333EA] focus:outline-none" />
+            <button type="button" data-refresh-view class="rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 hover:text-white">Refresh</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-[#262626]">
+          <table class="w-full min-w-[960px] text-left text-xs">
+            <thead class="bg-[#171717] text-neutral-400">
+              <tr><th class="px-4 py-3 font-medium">Account</th><th class="px-4 py-3 font-medium">Plan</th><th class="px-4 py-3 font-medium">Subscription</th><th class="px-4 py-3 font-medium">Joined</th><th class="px-4 py-3 font-medium">Last sign-in</th><th class="px-4 py-3 font-medium">Actions</th></tr>
+            </thead>
+            <tbody id="accountRows" class="divide-y divide-[#262626]"></tbody>
+          </table>
+        </div>
+        <div class="flex items-center justify-between mt-4">
+          <button type="button" data-page-direction="-1" class="rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 disabled:opacity-40">Previous</button>
+          <span id="accountPageLabel" class="text-xs text-neutral-500"></span>
+          <button type="button" data-page-direction="1" class="rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 disabled:opacity-40">Next</button>
+        </div>
+      </section>
+      <section id="adminBilling" class="hidden space-y-8">
+        <section>
+          <div class="mb-4">
+            <h2 class="font-heading text-2xl text-white">SUBSCRIPTIONS</h2>
+            <p class="mt-1 text-xs text-neutral-500">Cancellation stops renewal and keeps paid access through its expiry date. It does not issue a refund.</p>
+          </div>
+          <div class="overflow-x-auto rounded-xl border border-[#262626]">
+            <table class="w-full min-w-[760px] text-left text-xs">
+              <thead class="bg-[#171717] text-neutral-400">
+                <tr><th class="px-4 py-3 font-medium">Account</th><th class="px-4 py-3 font-medium">Plan</th><th class="px-4 py-3 font-medium">Status</th><th class="px-4 py-3 font-medium">Access until</th><th class="px-4 py-3 font-medium">Action</th></tr>
+              </thead>
+              <tbody id="subscriptionRows" class="divide-y divide-[#262626]"></tbody>
+            </table>
+          </div>
+        </section>
+        <section>
+          <div class="mb-4">
+            <h2 class="font-heading text-2xl text-white">PAYMENTS &amp; FULL REFUNDS</h2>
+            <p class="mt-1 text-xs text-neutral-500">Refunds are full-only and separate from subscription cancellation and plan access. Uncertain provider results are blocked for manual review.</p>
+          </div>
+          <div class="overflow-x-auto rounded-xl border border-[#262626]">
+            <table class="w-full min-w-[760px] text-left text-xs">
+              <thead class="bg-[#171717] text-neutral-400">
+                <tr><th class="px-4 py-3 font-medium">Account</th><th class="px-4 py-3 font-medium">Plan</th><th class="px-4 py-3 font-medium">Amount</th><th class="px-4 py-3 font-medium">Payment</th><th class="px-4 py-3 font-medium">Refund</th><th class="px-4 py-3 font-medium">Action</th></tr>
+              </thead>
+              <tbody id="paymentRows" class="divide-y divide-[#262626]"></tbody>
+            </table>
+          </div>
+        </section>
+        <div class="flex items-center justify-between">
+          <button type="button" data-page-direction="-1" class="rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 disabled:opacity-40">Previous</button>
+          <span id="billingPageLabel" class="text-xs text-neutral-500"></span>
+          <button type="button" data-page-direction="1" class="rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 disabled:opacity-40">Next</button>
+        </div>
+      </section>
+      <section id="adminSupport" class="hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="font-heading text-2xl text-white">SUPPORT INBOX</h2>
+            <p class="text-xs text-neutral-500 mt-1">Submissions are stored for manual review; no email notifications are configured.</p>
+          </div>
+          <button type="button" data-refresh-view class="rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 hover:text-white">Refresh</button>
+        </div>
+        <div id="supportRows" class="space-y-3"></div>
+        <div class="flex items-center justify-between mt-4">
+          <button type="button" data-page-direction="-1" class="rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 disabled:opacity-40">Previous</button>
+          <span id="supportPageLabel" class="text-xs text-neutral-500"></span>
+          <button type="button" data-page-direction="1" class="rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 disabled:opacity-40">Next</button>
+        </div>
+      </section>
+      <section id="adminAudit" class="hidden">
+        <div class="mb-4">
+          <h2 class="font-heading text-2xl text-white">ADMIN ACTIVITY</h2>
+          <p class="mt-1 text-xs text-neutral-500">Plan grants, subscription cancellations, and refund outcomes are recorded with the owner and reason.</p>
+        </div>
+        <div id="adminAuditRows" class="space-y-3"></div>
+        <div class="mt-4 flex items-center justify-between">
+          <button type="button" data-page-direction="-1" class="rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 disabled:opacity-40">Previous</button>
+          <span id="auditPageLabel" class="text-xs text-neutral-500"></span>
+          <button type="button" data-page-direction="1" class="rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 disabled:opacity-40">Next</button>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const SUPABASE_URL = 'https://btokprmspwebfddztnho.supabase.co';
+      const SUPABASE_ANON_KEY = 'sb_publishable_p53asdfUCod7Iu6wkh0dVA_Z1yrdhOp';
+      const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      const loginPanel = document.getElementById('adminLoginPanel');
+      const dashboard = document.getElementById('adminDashboard');
+      const status = document.getElementById('adminStatus');
+      let currentView = 'overview';
+      let accountPage = 1;
+      let billingPage = 1;
+      let supportPage = 1;
+      let auditPage = 1;
+      let accountHasMore = false;
+      let billingHasMore = false;
+      let supportHasMore = false;
+      let auditHasMore = false;
+      let currentAccounts = [];
+      let currentAnalyticsRows = [];
+      let sessionVersion = 0;
+      let currentSessionUserId = null;
+      let signedOutMessage = '';
+
+      function showStatus(message = '', isError = false) {
+        status.textContent = message;
+        status.classList.toggle('hidden', !message);
+        status.classList.toggle('text-red-300', isError);
+        status.classList.toggle('text-neutral-300', !isError);
+      }
+
+      function clearDashboardData() {
+        currentAccounts = [];
+        accountPage = 1;
+        billingPage = 1;
+        supportPage = 1;
+        auditPage = 1;
+        accountHasMore = false;
+        billingHasMore = false;
+        supportHasMore = false;
+        auditHasMore = false;
+        currentAnalyticsRows = [];
+        document.getElementById('adminIdentity').textContent = '';
+        document.getElementById('adminOverview').replaceChildren();
+        document.getElementById('analyticsSummary').replaceChildren();
+        document.getElementById('analyticsRows').replaceChildren();
+        document.getElementById('accountRows').replaceChildren();
+        document.getElementById('subscriptionRows').replaceChildren();
+        document.getElementById('paymentRows').replaceChildren();
+        document.getElementById('supportRows').replaceChildren();
+        document.getElementById('adminAuditRows').replaceChildren();
+      }
+
+      function formatDate(value) {
+        if (!value) return '—';
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+      }
+
+      function makeTextCell(value, className = 'px-4 py-3 text-neutral-300') {
+        const cell = document.createElement('td');
+        cell.className = className;
+        cell.textContent = value || '—';
+        return cell;
+      }
+
+      async function invokeAdmin(view, page = 1) {
+        const body = { view, page };
+        if (view === 'analytics') {
+          const startValue = document.getElementById('analyticsStartMonth').value;
+          const endValue = document.getElementById('analyticsEndMonth').value;
+          if (startValue) body.startMonth = `${startValue}-01`;
+          if (endValue) body.endMonth = `${endValue}-01`;
+        }
+        const { data, error } = await client.functions.invoke('admin-console', {
+          body
+        });
+        if (error) throw error;
+        if (!data || data.view !== view) throw new Error('The admin service returned an invalid response.');
+        return data;
+      }
+
+      function renderOverview(data) {
+        const items = [
+          ['Total accounts', data.accounts],
+          ['New accounts · 30 days', data.newAccountsLast30Days],
+          ['Current paid subscriptions', data.currentPaidSubscriptions],
+          ['Support requests', data.supportRequests]
+        ];
+        const container = document.getElementById('adminOverview');
+        container.replaceChildren(...items.map(([label, value]) => {
+          const card = document.createElement('article');
+          card.className = 'rounded-2xl border border-[#262626] bg-[#171717] p-5';
+          const title = document.createElement('p');
+          title.className = 'text-xs text-neutral-400';
+          title.textContent = label;
+          const count = document.createElement('p');
+          count.className = 'font-heading text-3xl text-white mt-2';
+          count.textContent = String(value ?? 0);
+          card.append(title, count);
+          return card;
+        }));
+      }
+
+      function renderAnalytics(rows) {
+        currentAnalyticsRows = rows;
+        const groups = new Map();
+        for (const row of rows) {
+          const key = `${row.month}|${row.route}`;
+          if (!groups.has(key)) {
+            groups.set(key, {
+              month: row.month,
+              route: row.route,
+              views: 0,
+              lcpGood: 0,
+              lcpSamples: 0,
+              inpGood: 0,
+              inpSamples: 0,
+              clsGood: 0,
+              clsSamples: 0
+            });
+          }
+          const group = groups.get(key);
+          const count = Number(row.sample_count) || 0;
+          if (row.metric === 'page_view') group.views += count;
+          if (row.metric === 'lcp') {
+            group.lcpSamples += count;
+            if (row.bucket === 0) group.lcpGood += count;
+          }
+          if (row.metric === 'inp') {
+            group.inpSamples += count;
+            if (row.bucket === 0) group.inpGood += count;
+          }
+          if (row.metric === 'cls') {
+            group.clsSamples += count;
+            if (row.bucket === 0) group.clsGood += count;
+          }
+        }
+        const summaries = [...groups.values()].sort((left, right) =>
+          right.month.localeCompare(left.month) || left.route.localeCompare(right.route)
+        );
+        const totals = rows.reduce((result, row) => {
+          const count = Number(row.sample_count) || 0;
+          if (row.metric === 'page_view') result.views += count;
+          if (row.metric === 'lcp') {
+            result.lcpSamples += count;
+            if (row.bucket === 0) result.lcpGood += count;
+          }
+          if (row.metric === 'inp') {
+            result.inpSamples += count;
+            if (row.bucket === 0) result.inpGood += count;
+          }
+          if (row.metric === 'cls') {
+            result.clsSamples += count;
+            if (row.bucket === 0) result.clsGood += count;
+          }
+          return result;
+        }, { views: 0, lcpGood: 0, lcpSamples: 0, inpGood: 0, inpSamples: 0, clsGood: 0, clsSamples: 0 });
+
+        const cards = [
+          ['Page views', String(totals.views)],
+          ['Good LCP (<2.5s)', formatVitalsRate(totals.lcpGood, totals.lcpSamples)],
+          ['Good INP (<=200ms)', formatVitalsRate(totals.inpGood, totals.inpSamples)],
+          ['Good CLS (<=0.1)', formatVitalsRate(totals.clsGood, totals.clsSamples)]
+        ];
+        document.getElementById('analyticsSummary').replaceChildren(...cards.map(([label, value]) => {
+          const card = document.createElement('article');
+          card.className = 'rounded-2xl border border-[#262626] bg-[#171717] p-5';
+          const title = document.createElement('p');
+          title.className = 'text-xs text-neutral-400';
+          title.textContent = label;
+          const count = document.createElement('p');
+          count.className = 'font-heading text-3xl text-white mt-2';
+          count.textContent = value;
+          card.append(title, count);
+          return card;
+        }));
+
+        const container = document.getElementById('analyticsRows');
+        container.replaceChildren();
+        for (const summary of summaries) {
+          const row = document.createElement('tr');
+          row.append(
+            makeTextCell(summary.month.slice(0, 7)),
+            makeTextCell(summary.route),
+            makeTextCell(String(summary.views)),
+            makeTextCell(formatVitalsRate(summary.lcpGood, summary.lcpSamples)),
+            makeTextCell(formatVitalsRate(summary.inpGood, summary.inpSamples)),
+            makeTextCell(formatVitalsRate(summary.clsGood, summary.clsSamples))
+          );
+          container.append(row);
+        }
+        if (!summaries.length) {
+          const row = document.createElement('tr');
+          const cell = makeTextCell('No aggregate metrics are available for this range.');
+          cell.colSpan = 6;
+          row.append(cell);
+          container.append(row);
+        }
+      }
+
+      function formatPercent(good, total) {
+        return total ? `${Math.round(good / total * 100)}%` : '—';
+      }
+
+      function formatVitalsRate(good, total) {
+        return total ? `${formatPercent(good, total)} · ${total} samples` : '—';
+      }
+
+      function makeAdminActionButton(label, action, record) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.adminAction = action;
+        if (record.userId) button.dataset.targetUserId = record.userId;
+        if (record.recordId) button.dataset.recordId = record.recordId;
+        if (record.tierKey) button.dataset.tierKey = record.tierKey;
+        if (record.email) button.dataset.email = record.email;
+        button.className = 'rounded-lg border border-[#333] px-2.5 py-1.5 text-[11px] text-neutral-300 hover:border-[#9333EA] hover:text-white';
+        button.textContent = label;
+        return button;
+      }
+
+      function csvCell(value) {
+        const text = String(value ?? '');
+        const safeText = /^[\s]*[=+\-@]/.test(text) ? `'${text}` : text;
+        return `"${safeText.replaceAll('"', '""')}"`;
+      }
+
+      function exportInsights() {
+        if (!currentAnalyticsRows.length) {
+          showStatus('There are no site insights to export for this range.');
+          return;
+        }
+        const lines = [
+          ['month', 'route', 'metric', 'performance_category', 'sample_count'],
+          ...currentAnalyticsRows.map(row => [
+            row.month,
+            row.route,
+            row.metric,
+            row.metric === 'page_view' ? 'all' : ['good', 'needs_improvement', 'poor'][row.bucket],
+            row.sample_count
+          ])
+        ].map(values => values.map(csvCell).join(','));
+        const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `boardie-site-insights-${document.getElementById('analyticsStartMonth').value}-to-${document.getElementById('analyticsEndMonth').value}.csv`;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 0);
+        showStatus('Site insights exported as CSV.');
+      }
+
+      function renderAccounts(users) {
+        currentAccounts = users;
+        const filter = document.getElementById('accountSearch').value.trim().toLowerCase();
+        const filtered = users.filter(user =>
+          `${user.email} ${user.name} ${user.plan} ${user.subscriptionStatus || ''}`.toLowerCase().includes(filter)
+        );
+        const rows = document.getElementById('accountRows');
+        rows.replaceChildren();
+        for (const user of filtered) {
+          const row = document.createElement('tr');
+          const actions = document.createElement('td');
+          actions.className = 'px-4 py-3';
+          const actionGroup = document.createElement('div');
+          actionGroup.className = 'flex flex-wrap gap-1.5';
+          if (user.grantSource === 'admin' && ['pro', 'team'].includes(user.plan)) {
+            actionGroup.append(makeAdminActionButton('Revoke access', 'revoke_admin_plan', {
+              userId: user.id,
+              tierKey: user.plan,
+              email: user.email
+            }));
+          } else if (user.canGrantPlan) {
+            actionGroup.append(
+              makeAdminActionButton('Grant Pro', 'grant_free_plan', {
+                userId: user.id,
+                tierKey: 'pro',
+                email: user.email
+              }),
+              makeAdminActionButton('Grant Team', 'grant_free_plan', {
+                userId: user.id,
+                tierKey: 'team',
+                email: user.email
+              })
+            );
+          } else {
+            actionGroup.textContent = '—';
+          }
+          actions.append(actionGroup);
+          row.append(
+            makeTextCell(user.name ? `${user.name} · ${user.email}` : user.email),
+            makeTextCell(`${user.plan}${user.grantSource === 'admin' ? ' · admin grant' : ''}${user.planExpiresAt ? ` · until ${formatDate(user.planExpiresAt)}` : ''}`),
+            makeTextCell(user.subscriptionStatus || '—'),
+            makeTextCell(formatDate(user.createdAt)),
+            makeTextCell(formatDate(user.lastSignInAt)),
+            actions
+          );
+          rows.append(row);
+        }
+        if (!filtered.length) {
+          const row = document.createElement('tr');
+          const cell = makeTextCell(filter ? 'No accounts on this page match your filter.' : 'No accounts found.');
+          cell.colSpan = 6;
+          row.append(cell);
+          rows.append(row);
+        }
+        document.getElementById('accountPageLabel').textContent = `Page ${accountPage}`;
+        document.querySelector('#adminUsers [data-page-direction="-1"]').disabled = accountPage <= 1;
+        document.querySelector('#adminUsers [data-page-direction="1"]').disabled = !accountHasMore;
+      }
+
+      function formatMoney(minorUnits, currency) {
+        const amount = Number(minorUnits);
+        if (!Number.isFinite(amount) || currency !== 'KES') return '—';
+        return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount / 100);
+      }
+
+      function renderBilling(data) {
+        const subscriptions = data.subscriptions || [];
+        const subscriptionRows = document.getElementById('subscriptionRows');
+        subscriptionRows.replaceChildren();
+        for (const subscription of subscriptions) {
+          const row = document.createElement('tr');
+          const cells = [
+            makeTextCell(subscription.email || subscription.user_id),
+            makeTextCell(subscription.product_id.replaceAll('_', ' ')),
+            makeTextCell(subscription.status),
+            makeTextCell(formatDate(subscription.expires_at))
+          ];
+          const actionCell = document.createElement('td');
+          actionCell.className = 'px-4 py-3';
+          if (['active', 'past_due'].includes(subscription.status)
+              && !subscription.admin_cancellation_requested_at
+              && (!subscription.expires_at || Date.parse(subscription.expires_at) > Date.now())) {
+            actionCell.append(makeAdminActionButton('Stop renewal', 'cancel_subscription', {
+              userId: subscription.user_id,
+              recordId: subscription.id,
+              email: subscription.email
+            }));
+          } else {
+            actionCell.textContent = '—';
+          }
+          row.append(...cells, actionCell);
+          subscriptionRows.append(row);
+        }
+        if (!subscriptions.length) {
+          const row = document.createElement('tr');
+          const cell = makeTextCell('No subscriptions on this page.');
+          cell.colSpan = 5;
+          row.append(cell);
+          subscriptionRows.append(row);
+        }
+
+        const orders = data.orders || [];
+        const paymentRows = document.getElementById('paymentRows');
+        paymentRows.replaceChildren();
+        for (const order of orders) {
+          const row = document.createElement('tr');
+          const actionCell = document.createElement('td');
+          actionCell.className = 'px-4 py-3';
+          if (order.status === 'paid' && ['none', 'failed'].includes(order.refund_status)) {
+            actionCell.append(makeAdminActionButton('Full refund', 'refund_full', {
+              userId: order.user_id,
+              recordId: order.id,
+              email: order.email
+            }));
+          } else {
+            actionCell.textContent = '—';
+          }
+          row.append(
+            makeTextCell(order.email || order.user_id),
+            makeTextCell(order.product_id.replaceAll('_', ' ')),
+            makeTextCell(formatMoney(order.charge_amount_minor_units, order.currency)),
+            makeTextCell(`${order.status}${order.paid_at ? ` · ${formatDate(order.paid_at)}` : ''}`),
+            makeTextCell(`${order.refund_status}${order.refunded_at ? ` · ${formatDate(order.refunded_at)}` : ''}`),
+            actionCell
+          );
+          paymentRows.append(row);
+        }
+        if (!orders.length) {
+          const row = document.createElement('tr');
+          const cell = makeTextCell('No payment orders on this page.');
+          cell.colSpan = 6;
+          row.append(cell);
+          paymentRows.append(row);
+        }
+        document.getElementById('billingPageLabel').textContent = `Page ${billingPage}`;
+        document.querySelector('#adminBilling [data-page-direction="-1"]').disabled = billingPage <= 1;
+        document.querySelector('#adminBilling [data-page-direction="1"]').disabled = !billingHasMore;
+      }
+
+      function renderAudit(actions) {
+        const container = document.getElementById('adminAuditRows');
+        container.replaceChildren();
+        for (const action of actions) {
+          const card = document.createElement('article');
+          card.className = 'rounded-xl border border-[#262626] bg-[#171717] p-4';
+          const heading = document.createElement('div');
+          heading.className = 'flex flex-wrap items-baseline justify-between gap-2';
+          const title = document.createElement('h3');
+          title.className = 'text-sm font-semibold text-white';
+          title.textContent = action.action.replaceAll('_', ' ');
+          const time = document.createElement('time');
+          time.className = 'text-[11px] text-neutral-500';
+          time.dateTime = action.created_at;
+          time.textContent = formatDate(action.created_at);
+          heading.append(title, time);
+          const summary = document.createElement('p');
+          summary.className = 'mt-2 text-xs text-neutral-300';
+          summary.textContent = `Status: ${action.status} · Target: ${action.target_user_id || '—'} · Reason: ${action.reason}`;
+          card.append(heading, summary);
+          if (action.error_message) {
+            const error = document.createElement('p');
+            error.className = 'mt-2 whitespace-pre-wrap break-words text-xs text-amber-300';
+            error.textContent = action.error_message;
+            card.append(error);
+          }
+          container.append(card);
+        }
+        if (!actions.length) {
+          const empty = document.createElement('p');
+          empty.className = 'rounded-xl border border-[#262626] bg-[#171717] p-5 text-sm text-neutral-400';
+          empty.textContent = 'No admin actions have been recorded.';
+          container.append(empty);
+        }
+        document.getElementById('auditPageLabel').textContent = `Page ${auditPage}`;
+        document.querySelector('#adminAudit [data-page-direction="-1"]').disabled = auditPage <= 1;
+        document.querySelector('#adminAudit [data-page-direction="1"]').disabled = !auditHasMore;
+      }
+
+      function renderSupport(requests) {
+        const container = document.getElementById('supportRows');
+        container.replaceChildren();
+        for (const request of requests) {
+          const card = document.createElement('article');
+          card.className = 'rounded-xl border border-[#262626] bg-[#171717] p-4';
+          const heading = document.createElement('div');
+          heading.className = 'flex flex-wrap items-baseline justify-between gap-2';
+          const title = document.createElement('h3');
+          title.className = 'text-sm font-semibold text-white';
+          title.textContent = `${request.topic} · ${request.name}`;
+          const date = document.createElement('time');
+          date.className = 'text-[11px] text-neutral-500';
+          date.dateTime = request.created_at || '';
+          date.textContent = formatDate(request.created_at);
+          heading.append(title, date);
+          const email = document.createElement('a');
+          email.className = 'mt-1 inline-block text-xs text-[#A855F7] hover:underline';
+          email.href = `mailto:${encodeURIComponent(request.email)}`;
+          email.textContent = request.email;
+          const message = document.createElement('p');
+          message.className = 'mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-300';
+          message.textContent = request.message;
+          card.append(heading, email, message);
+          container.append(card);
+        }
+        if (!requests.length) {
+          const empty = document.createElement('p');
+          empty.className = 'rounded-xl border border-[#262626] bg-[#171717] p-5 text-sm text-neutral-400';
+          empty.textContent = 'No support requests on this page.';
+          container.append(empty);
+        }
+        document.getElementById('supportPageLabel').textContent = `Page ${supportPage}`;
+        document.querySelector('#adminSupport [data-page-direction="-1"]').disabled = supportPage <= 1;
+        document.querySelector('#adminSupport [data-page-direction="1"]').disabled = !supportHasMore;
+      }
+
+      async function submitAdminAction(action, button) {
+        const email = button.dataset.email || 'this account';
+        let body = {
+          action,
+          reason: '',
+          targetUserId: button.dataset.targetUserId,
+          recordId: button.dataset.recordId,
+          tierKey: button.dataset.tierKey
+        };
+        let confirmation = '';
+        if (action === 'grant_free_plan') {
+          confirmation = `Grant ${body.tierKey.toUpperCase()} access to ${email} for free? It remains until revoked and does not create a paid subscription.`;
+        } else if (action === 'revoke_admin_plan') {
+          confirmation = `Revoke the admin-granted ${body.tierKey.toUpperCase()} access for ${email} and return the account to Free?`;
+        } else if (action === 'cancel_subscription') {
+          confirmation = `Stop future renewals for ${email}? Paid access remains through the existing expiry date. This does not issue a refund.`;
+        } else if (action === 'refund_full') {
+          confirmation = `Request a FULL refund for ${email}? This does not cancel a subscription or change plan access.`;
+        }
+        if (!window.confirm(confirmation)) return;
+        if (action === 'refund_full' && window.prompt('Type REFUND to confirm the full refund request.') !== 'REFUND') {
+          showStatus('Refund cancelled. The confirmation text did not match.', true);
+          return;
+        }
+        const reason = window.prompt('Enter the reason for this admin action (at least 8 characters).');
+        if (reason === null) return;
+        body.reason = reason.trim();
+        if (body.reason.length < 8 || body.reason.length > 500) {
+          showStatus('Enter an action reason between 8 and 500 characters.', true);
+          return;
+        }
+
+        button.disabled = true;
+        showStatus('Processing admin action…');
+        try {
+          const { data, error } = await client.functions.invoke('admin-actions', { body });
+          if (error) throw error;
+          if (!data || data.action !== action) throw new Error('The admin service returned an invalid action response.');
+          await loadView(currentView);
+          if (action === 'refund_full') {
+            showStatus(`Full refund request recorded with status: ${data.refundStatus}.`);
+          } else if (action === 'cancel_subscription') {
+            showStatus('Renewal stopped. Existing paid access remains through the expiry date.');
+          } else {
+            showStatus(action === 'grant_free_plan' ? 'Free account upgraded with a manual admin grant.' : 'Admin grant revoked; free access restored.');
+          }
+        } catch (error) {
+          console.error('Admin action failed:', error);
+          showStatus(error?.message || 'Could not complete admin action.', true);
+        } finally {
+          button.disabled = false;
+        }
+      }
+
+      async function loadView(view = currentView, expectedSessionVersion = sessionVersion) {
+        currentView = view;
+        showStatus('Loading admin data…');
+        document.getElementById('adminOverview').classList.toggle('hidden', view !== 'overview');
+        document.getElementById('adminAnalytics').classList.toggle('hidden', view !== 'analytics');
+        document.getElementById('adminUsers').classList.toggle('hidden', view !== 'users');
+        document.getElementById('adminBilling').classList.toggle('hidden', view !== 'billing');
+        document.getElementById('adminSupport').classList.toggle('hidden', view !== 'support');
+        document.getElementById('adminAudit').classList.toggle('hidden', view !== 'audit');
+        try {
+          const page = view === 'users' ? accountPage
+            : view === 'billing' ? billingPage
+              : view === 'audit' ? auditPage
+                : view === 'support' ? supportPage
+                  : 1;
+          const data = await invokeAdmin(view, page);
+          if (expectedSessionVersion !== sessionVersion) return;
+          if (view === 'overview') renderOverview(data);
+          if (view === 'analytics') renderAnalytics(data.rows || []);
+          if (view === 'users') {
+            accountHasMore = Boolean(data.hasMore);
+            renderAccounts(data.users || []);
+          }
+          if (view === 'billing') {
+            billingHasMore = Boolean(data.hasMoreOrders || data.hasMoreSubscriptions);
+            renderBilling(data);
+          }
+          if (view === 'support') {
+            supportHasMore = Boolean(data.hasMore);
+            renderSupport(data.requests || []);
+          }
+          if (view === 'audit') {
+            auditHasMore = Boolean(data.hasMore);
+            renderAudit(data.actions || []);
+          }
+          showStatus('');
+        } catch (error) {
+          if (expectedSessionVersion !== sessionVersion) return;
+          if (error?.context?.status === 403) {
+            signedOutMessage = 'This account is not authorized for the admin console. Sign in with the owner account.';
+            dashboard.classList.add('hidden');
+            loginPanel.classList.remove('hidden');
+            const { error: signOutError } = await client.auth.signOut();
+            if (signOutError) {
+              console.error('Could not sign out the unauthorized admin session:', signOutError);
+              signedOutMessage = '';
+              loginPanel.classList.add('hidden');
+              dashboard.classList.remove('hidden');
+              showStatus('This account is not authorized. Sign out before using the owner account.', true);
+            }
+            return;
+          }
+          console.error('Admin data request failed:', error);
+          showStatus(error?.message || 'Could not load admin data.', true);
+        }
+      }
+
+      async function updateSession(session) {
+        const expectedSessionVersion = ++sessionVersion;
+        const user = session?.user;
+        if (user?.id !== currentSessionUserId) {
+          currentSessionUserId = user?.id || null;
+          clearDashboardData();
+        }
+        loginPanel.classList.toggle('hidden', Boolean(user));
+        dashboard.classList.toggle('hidden', !user);
+        if (!user) {
+          showStatus(signedOutMessage, Boolean(signedOutMessage));
+          return;
+        }
+        signedOutMessage = '';
+        document.getElementById('adminIdentity').textContent = user.email || 'Signed in';
+        await loadView(currentView, expectedSessionVersion);
+      }
+
+      document.getElementById('adminLoginForm').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const button = document.getElementById('adminLoginButton');
+        button.disabled = true;
+        showStatus('Signing in…');
+        try {
+          const { error } = await client.auth.signInWithPassword({
+            email: document.getElementById('adminEmail').value.trim(),
+            password: document.getElementById('adminPassword').value
+          });
+          if (error) throw error;
+          document.getElementById('adminPassword').value = '';
+        } catch (error) {
+          console.error('Admin sign-in failed:', error);
+          showStatus(error?.message || 'Could not sign in.', true);
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      document.getElementById('adminSignOutButton').addEventListener('click', async () => {
+        try {
+          const { error } = await client.auth.signOut();
+          if (error) throw error;
+        } catch (error) {
+          console.error('Admin sign-out failed:', error);
+          showStatus(error?.message || 'Could not sign out.', true);
+        }
+      });
+
+      document.querySelectorAll('[data-admin-view]').forEach((button) => {
+        button.addEventListener('click', () => {
+          document.querySelectorAll('[data-admin-view]').forEach(tab => {
+            const active = tab === button;
+            tab.className = active
+              ? 'admin-tab rounded-lg bg-[#9333EA] px-3 py-2 text-xs font-semibold text-white'
+              : 'admin-tab rounded-lg border border-[#333] px-3 py-2 text-xs text-neutral-300 hover:text-white';
+          });
+          loadView(button.dataset.adminView);
+        });
+      });
+
+      document.querySelectorAll('[data-refresh-view]').forEach(button => {
+        button.addEventListener('click', () => loadView());
+      });
+
+      document.querySelectorAll('[data-page-direction]').forEach(button => {
+        button.addEventListener('click', () => {
+          const direction = Number(button.dataset.pageDirection);
+          if (currentView === 'users') accountPage = Math.max(1, accountPage + direction);
+          if (currentView === 'billing') billingPage = Math.max(1, billingPage + direction);
+          if (currentView === 'support') supportPage = Math.max(1, supportPage + direction);
+          if (currentView === 'audit') auditPage = Math.max(1, auditPage + direction);
+          loadView();
+        });
+      });
+
+      document.getElementById('accountSearch').addEventListener('input', () => renderAccounts(currentAccounts));
+      document.getElementById('analyticsStartMonth').addEventListener('change', () => loadView('analytics'));
+      document.getElementById('analyticsEndMonth').addEventListener('change', () => loadView('analytics'));
+      document.getElementById('exportInsightsButton').addEventListener('click', exportInsights);
+      dashboard.addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-admin-action]');
+        if (button) void submitAdminAction(button.dataset.adminAction, button);
+      });
+
+      const currentMonth = new Date();
+      currentMonth.setUTCDate(1);
+      document.getElementById('analyticsEndMonth').value = currentMonth.toISOString().slice(0, 7);
+      currentMonth.setUTCMonth(currentMonth.getUTCMonth() - 12);
+      document.getElementById('analyticsStartMonth').value = currentMonth.toISOString().slice(0, 7);
+
+      client.auth.onAuthStateChange((_event, session) => {
+        window.setTimeout(() => void updateSession(session), 0);
+      });
+      client.auth.getSession().then(({ data, error }) => {
+        if (error) throw error;
+        return updateSession(data.session);
+      }).catch((error) => {
+        console.error('Could not check the admin session:', error);
+        showStatus('Could not verify the sign-in session. Refresh and try again.', true);
+      });
+    })();
+  </script>
+</body>
+</html>

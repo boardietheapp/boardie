@@ -13,19 +13,20 @@ Deno.serve(async (request) => {
 
   try {
     const admin = createAdminClient();
-    const now = new Date().toISOString();
     const { data: entitlements, error: entitlementError } = await admin
       .from('entitlements')
-      .select('tier_key, expires_at')
+      .select('id, tier_key, status, expires_at')
       .eq('user_id', user.id)
-      .eq('status', 'active')
-      .or(`expires_at.is.null,expires_at.gt.${now}`)
-      .order('granted_at', { ascending: false });
+      .in('tier_key', ['pro', 'team'])
+      .order('granted_at', { ascending: false, nullsFirst: false })
+      .order('id', { ascending: false })
+      .limit(1);
     if (entitlementError) throw new Error(`Could not load your plan: ${entitlementError.message}`);
 
-    const entitlement = entitlements?.find((item) => ['pro', 'team'].includes(item.tier_key))
-      || entitlements?.[0]
-      || { tier_key: 'free', expires_at: null };
+    const latestPaidEntitlement = entitlements?.[0];
+    const entitlementIsCurrent = latestPaidEntitlement?.status === 'active'
+      && (!latestPaidEntitlement.expires_at || Date.parse(latestPaidEntitlement.expires_at) > Date.now());
+    const tier = entitlementIsCurrent ? latestPaidEntitlement.tier_key : 'free';
 
     const { data: subscriptions, error: subscriptionError } = await admin
       .from('billing_subscriptions')
@@ -50,8 +51,8 @@ Deno.serve(async (request) => {
       && (!subscription.expires_at || Date.parse(subscription.expires_at) > Date.now());
 
     return jsonResponse({
-      tier: entitlement.tier_key,
-      expiresAt: entitlement.expires_at,
+      tier,
+      expiresAt: entitlementIsCurrent ? latestPaidEntitlement.expires_at : null,
       subscription: subscription ? {
         status: subscription.status,
         currency: subscription.currency,
@@ -65,6 +66,7 @@ Deno.serve(async (request) => {
     });
   } catch (error) {
     console.error('Could not load billing status:', error);
-    return errorResponse(error.message || 'Could not load billing status.', 500);
+    const message = error instanceof Error ? error.message : 'Could not load billing status.';
+    return errorResponse(message, 500);
   }
 });

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>boardie — Your Visual Bestie for Storyboards & Moodboards</title>
+  <title>boardie - Your Visual Bestie for Storyboards & Moodboards</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="stylesheet" href="styles.css" />
@@ -58,12 +58,15 @@
         </p>
 
         <div class="flex flex-wrap items-center gap-4 pt-2">
-          <button onclick="openAuthDrawer('signup')" class="bg-[#9333EA] hover:bg-[#A855F7] text-white font-semibold px-6 py-3 rounded-xl text-sm transition">
+          <button data-auth-guest-cta onclick="openAuthDrawer('signup')" class="bg-[#9333EA] hover:bg-[#A855F7] text-white font-semibold px-6 py-3 rounded-xl text-sm transition">
             Create Your First Board
           </button>
-          <button onclick="openAuthDrawer('login')" class="bg-[#171717] hover:bg-[#222222] border border-[#262626] text-[#E5E5E5] px-6 py-3 rounded-xl text-sm transition">
+          <button data-auth-guest-cta onclick="openAuthDrawer('login')" class="bg-[#171717] hover:bg-[#222222] border border-[#262626] text-[#E5E5E5] px-6 py-3 rounded-xl text-sm transition">
             Log In to Studio
           </button>
+          <a data-authenticated-cta href="studio.html" class="hidden bg-[#9333EA] hover:bg-[#A855F7] text-white font-semibold px-6 py-3 rounded-xl text-sm transition">
+            Open Studio
+          </a>
         </div>
       </div>
 
@@ -212,9 +215,12 @@
         <h2 class="font-heading text-4xl md:text-5xl text-[#E5E5E5]">READY TO BUILD YOUR NEXT BOARD?</h2>
         <p class="text-neutral-400 text-sm mt-2">Create an account in seconds and jump straight into your boardie studio workspace.</p>
       </div>
-      <button onclick="openAuthDrawer('signup')" class="bg-[#9333EA] hover:bg-[#A855F7] text-white font-semibold px-6 py-3 rounded-xl text-sm transition shrink-0">
+      <button data-auth-guest-cta onclick="openAuthDrawer('signup')" class="bg-[#9333EA] hover:bg-[#A855F7] text-white font-semibold px-6 py-3 rounded-xl text-sm transition shrink-0">
         Get Started Free
       </button>
+      <a data-authenticated-cta href="studio.html" class="hidden bg-[#9333EA] hover:bg-[#A855F7] text-white font-semibold px-6 py-3 rounded-xl text-sm transition shrink-0">
+        Open Studio
+      </a>
     </div>
   </section>
 
@@ -519,7 +525,14 @@
     const drawer = document.getElementById('authDrawer');
     let currentAuthMode = 'login';
 
-    function openAuthDrawer(mode = 'login') {
+    function openAuthDrawer(mode = 'login', preservePendingCheckout = false) {
+      if (!preservePendingCheckout) {
+        try {
+          sessionStorage.removeItem('boardie_pending_checkout');
+        } catch (error) {
+          console.warn('Could not clear the pending checkout:', error);
+        }
+      }
       switchAuthMode(mode);
       backdrop.classList.remove('hidden');
       // Trigger reflow so opacity transition plays smoothly
@@ -540,6 +553,7 @@
 
     function switchAuthMode(mode) {
       currentAuthMode = mode;
+      window.updateAuthRecoveryActions?.(mode);
       const tabLogin = document.getElementById('tabLogin');
       const tabSignup = document.getElementById('tabSignup');
       const nameGroup = document.getElementById('nameFieldGroup');
@@ -576,7 +590,22 @@
     });
   </script>
   <script src="assets/supabase-auth.js"></script>
+  <script>
+    const authParams = new URLSearchParams(window.location.search);
+    const teamInviteToken = authParams.get('teamInvite');
+    if (teamInviteToken && /^[0-9a-f]{64}$/.test(teamInviteToken)) {
+      try {
+        sessionStorage.setItem('boardie_pending_team_invite', teamInviteToken);
+      } catch (error) {
+        console.warn('Could not retain the Team invitation while signing in:', error);
+      }
+    }
+    if (authParams.get('auth') === 'login') {
+      openAuthDrawer('login');
+    }
+  </script>
   <script src="assets/supabase-newsletter.js"></script>
+  <script type="module" src="assets/site-analytics.js"></script>
 
 </body>
 </html>

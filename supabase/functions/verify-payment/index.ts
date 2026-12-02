@@ -38,6 +38,7 @@ Deno.serve(async (request) => {
     return jsonResponse({ status: 'success' });
   } catch (error) {
     console.error('Could not verify Paystack payment:', error);
-    return errorResponse(error.message || 'Payment verification failed.', 400);
+    const message = error instanceof Error ? error.message : 'Payment verification failed.';
+    return errorResponse(message, 400);
   }
 });

@@ -2,11 +2,28 @@ import { errorResponse, handleOptions, jsonResponse } from '../_shared/http.js';
 import { paystackRequest, verifyAndCompletePayment } from '../_shared/paystack.js';
 import { createAdminClient } from '../_shared/supabase.js';
 
-function toHex(bytes) {
+type PaystackEventData = {
+  id?: number | string;
+  reference?: string;
+  subscription_code?: string;
+  subscription?: { subscription_code?: string; next_payment_date?: string };
+  next_payment_date?: string;
+  plan?: { plan_code?: string };
+  plan_code?: string;
+  customer?: { customer_code?: string };
+  email_token?: string;
+  status?: string;
+  transaction?: { reference?: string; id?: number };
+  transaction_reference?: string;
+  transaction_id?: number;
+  amount?: number | string;
+};
+
+function toHex(bytes: ArrayBuffer) {
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function constantTimeEqual(left, right) {
+function constantTimeEqual(left: string, right: string) {
   if (left.length !== right.length) return false;
   let difference = 0;
   for (let index = 0; index < left.length; index++) {
@@ -15,7 +32,7 @@ function constantTimeEqual(left, right) {
   return difference === 0;
 }
 
-async function validSignature(rawBody, signature) {
+async function validSignature(rawBody: string, signature: string | null) {
   const secret = Deno.env.get('PAYSTACK_SECRET_KEY');
   if (!secret || !signature) return false;
   const key = await crypto.subtle.importKey(
@@ -29,13 +46,13 @@ async function validSignature(rawBody, signature) {
   return constantTimeEqual(toHex(digest), signature.toLowerCase());
 }
 
-function getSubscriptionCode(data) {
+function getSubscriptionCode(data: PaystackEventData) {
   return data?.subscription?.subscription_code
     || data?.subscription_code
     || null;
 }
 
-function getNextPaymentAt(data) {
+function getNextPaymentAt(data: PaystackEventData) {
   const value = data?.subscription?.next_payment_date || data?.next_payment_date;
   return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
 }
@@ -47,10 +64,18 @@ Deno.serve(async (request) => {
 
   try {
     if (!(await validSignature(rawBody, signature))) return errorResponse('Invalid webhook signature.', 401);
-    const payload = JSON.parse(rawBody);
+    const payload: { event?: unknown; data?: PaystackEventData } = JSON.parse(rawBody);
     const eventType = payload?.event;
     const data = payload?.data || {};
-    const eventIdentity = data.id || data.reference || data.subscription_code || data.subscription?.subscription_code;
+    const invoiceEvent = typeof eventType === 'string' && eventType.startsWith('invoice.');
+    const eventIdentity = invoiceEvent
+      ? data.id
+        || data.transaction?.reference
+        || data.transaction_reference
+        || data.reference
+        || data.transaction?.id
+        || data.transaction_id
+      : data.id || data.reference || data.subscription_code || data.subscription?.subscription_code;
     if (typeof eventType !== 'string' || eventIdentity === undefined || eventIdentity === null) {
       return errorResponse('Invalid Paystack webhook payload.', 400);
     }
@@ -97,9 +122,70 @@ Deno.serve(async (request) => {
         p_subscription_code: subscriptionCode,
         p_status: status,
         p_next_payment_at: getNextPaymentAt(data),
-        p_cancelled_at: eventType === 'subscription.disable' ? new Date().toISOString() : null
+        p_cancelled_at: eventType === 'subscription.disable' ? new Date().toISOString() : null,
+        p_event_key: eventKey
       });
       if (error) throw new Error(`Could not update the Paystack subscription: ${error.message}`);
+    } else if (eventType === 'refund.processed' || eventType === 'refund.failed') {
+      const transactionReference = data.transaction?.reference
+        || data.transaction_reference
+        || data.reference;
+      const transactionId = data.transaction?.id || data.transaction_id;
+      let orderQuery = admin.from('orders')
+        .select('id, user_id, charge_amount_minor_units, refund_status')
+        .limit(1);
+      if (typeof transactionReference === 'string') {
+        orderQuery = orderQuery.eq('paystack_reference', transactionReference);
+      } else if (Number.isInteger(transactionId)) {
+        orderQuery = orderQuery.eq('paystack_transaction_id', transactionId);
+      } else {
+        throw new Error('Refund event is missing its transaction reference.');
+      }
+
+      const { data: order, error: orderError } = await orderQuery.maybeSingle();
+      if (orderError) throw new Error(`Could not find the refunded payment: ${orderError.message}`);
+      if (!order) throw new Error('No Boardie order matches the Paystack refund event.');
+
+      const refundAmount = data.amount === undefined ? null : Number(data.amount);
+      const isFullRefund = refundAmount === null
+        || refundAmount === Number(order.charge_amount_minor_units);
+      const refundStatus = !isFullRefund
+        ? 'unknown'
+        : eventType === 'refund.processed'
+          ? 'processed'
+          : 'failed';
+      const refundUpdate = await admin.from('orders')
+        .update({
+          refund_status: refundStatus,
+          paystack_refund_id: data.id === undefined ? null : String(data.id),
+          refund_amount_minor_units: refundAmount,
+          refunded_at: refundStatus === 'processed' ? new Date().toISOString() : null
+        })
+        .eq('id', order.id)
+        .in('refund_status', ['processing', 'pending', 'unknown', 'none'])
+        .select('id')
+        .maybeSingle();
+      if (refundUpdate.error) throw new Error(`Could not update the refund state: ${refundUpdate.error.message}`);
+
+      const { data: auditRecord, error: auditLookupError } = await admin.from('admin_action_audit')
+        .select('id, details')
+        .eq('action', 'refund_full')
+        .contains('details', { order_id: order.id })
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (auditLookupError) throw new Error(`Could not update the refund audit trail: ${auditLookupError.message}`);
+      if (auditRecord) {
+        const { error: auditUpdateError } = await admin.from('admin_action_audit')
+          .update({
+            status: refundStatus === 'unknown' ? 'requires_review' : refundStatus === 'failed' ? 'failed' : 'completed',
+            details: { ...auditRecord.details, refund_status: refundStatus },
+            error_message: refundStatus === 'unknown' ? 'Paystack reported a refund amount that does not match the full payment.' : null,
+            completed_at: new Date().toISOString()
+          })
+          .eq('id', auditRecord.id);
+        if (auditUpdateError) throw new Error(`Could not update the refund audit trail: ${auditUpdateError.message}`);
+      }
     }
 
     const { error: insertError } = await admin

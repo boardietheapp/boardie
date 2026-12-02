@@ -6,6 +6,11 @@ function getPaystackSecret() {
   return secret;
 }
 
+/**
+ * @param {string} path
+ * @param {string} [method]
+ * @param {Record<string, unknown>} [body]
+ */
 export async function paystackRequest(path, method = 'GET', body = undefined) {
   const response = await fetch(`${PAYSTACK_API}${path}`, {
     method,

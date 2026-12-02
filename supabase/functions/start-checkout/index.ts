@@ -71,6 +71,22 @@ Deno.serve(async (request) => {
       return errorResponse('You already have a subscription in progress or active. Manage it in Studio before starting another plan.', 409);
     }
 
+    const { data: latestPaidEntitlements, error: entitlementError } = await admin
+      .from('entitlements')
+      .select('id, tier_key, status, expires_at')
+      .eq('user_id', user.id)
+      .in('tier_key', ['pro', 'team'])
+      .order('granted_at', { ascending: false, nullsFirst: false })
+      .order('id', { ascending: false })
+      .limit(1);
+    if (entitlementError) throw new Error(`Could not check your existing plan access: ${entitlementError.message}`);
+    const latestPaidEntitlement = latestPaidEntitlements?.[0];
+    const hasCurrentPaidEntitlement = latestPaidEntitlement?.status === 'active'
+      && (!latestPaidEntitlement.expires_at || Date.parse(latestPaidEntitlement.expires_at) > Date.now());
+    if (hasCurrentPaidEntitlement) {
+      return errorResponse('Your account already has paid plan access. Contact support before starting another subscription.', 409);
+    }
+
     const { rates, updatedAt } = await getUsdRates();
     const usdToKes = Number(rates.KES);
     const usdToDisplay = Number(rates[displayCurrency]);
@@ -153,6 +169,7 @@ Deno.serve(async (request) => {
     });
   } catch (error) {
     console.error('Could not start Paystack checkout:', error);
-    return errorResponse(error.message || 'Could not start checkout. Please try again.', 502);
+    const message = error instanceof Error ? error.message : 'Could not start checkout. Please try again.';
+    return errorResponse(message, 502);
   }
 });

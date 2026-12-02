@@ -41,6 +41,7 @@ Deno.serve(async (request) => {
     return jsonResponse({ status: 'non-renewing' });
   } catch (error) {
     console.error('Could not cancel Paystack subscription:', error);
-    return errorResponse(error.message || 'Could not cancel the subscription.', 502);
+    const message = error instanceof Error ? error.message : 'Could not cancel the subscription.';
+    return errorResponse(message, 502);
   }
 });

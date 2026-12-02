@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Legal — boardie</title>
+  <title>Legal - boardie</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="stylesheet" href="styles.css" />
@@ -77,6 +77,9 @@
         </div>
         <p class="text-sm text-neutral-300 leading-relaxed">
           We collect only the information needed to run your account, sync your boards and projects, respond to support requests, send requested updates or newsletters, and process subscription billing. Contact Support submissions, including your name, email address, topic, and message, are stored in Supabase so we can review and respond. We do not sell your personal data or creative boards to third parties.
+        </p>
+        <p class="text-sm text-neutral-400 leading-relaxed">
+          We also collect monthly aggregate page-view counts and coarse Core Web Vitals performance buckets (LCP, INP, and CLS) by page to understand site performance. These analytics do not include account IDs or board content, are not used to identify individual visitors, and are retained for 13 months.
         </p>
         <p class="text-sm text-neutral-400 leading-relaxed">
           When using local browser storage or read-only preview links, remember that shared links expose snapshot board data to anyone who has the URL.
@@ -304,7 +307,14 @@
     const drawer = document.getElementById('authDrawer');
     let currentAuthMode = 'login';
 
-    function openAuthDrawer(mode = 'login') {
+    function openAuthDrawer(mode = 'login', preservePendingCheckout = false) {
+      if (!preservePendingCheckout) {
+        try {
+          sessionStorage.removeItem('boardie_pending_checkout');
+        } catch (error) {
+          console.warn('Could not clear the pending checkout:', error);
+        }
+      }
       switchAuthMode(mode);
       backdrop.classList.remove('hidden');
       void backdrop.offsetWidth;
@@ -324,6 +334,7 @@
 
     function switchAuthMode(mode) {
       currentAuthMode = mode;
+      window.updateAuthRecoveryActions?.(mode);
       const tabLogin = document.getElementById('tabLogin');
       const tabSignup = document.getElementById('tabSignup');
       const nameGroup = document.getElementById('nameFieldGroup');
@@ -360,6 +371,7 @@
   </script>
   <script src="assets/supabase-auth.js"></script>
   <script src="assets/supabase-newsletter.js"></script>
+  <script type="module" src="assets/site-analytics.js"></script>
 
 </body>
 </html>
